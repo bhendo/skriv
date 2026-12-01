@@ -35,6 +35,8 @@ export function parseAlignments(delimiterRow: string): ColumnAlignment[] {
 
 // Syntax-only nodes skipped when rendering inline content. URL is included
 // because link previews show the link text, not the destination.
+// EscapeMark is the backslash of an escape (ProseMark's parser extension
+// marks it), so an escape renders as the character it escapes (#108).
 const SKIPPED_NODES = new Set([
   "EmphasisMark",
   "CodeMark",
@@ -42,6 +44,7 @@ const SKIPPED_NODES = new Set([
   "StrikethroughMark",
   "URL",
   "LinkTitle",
+  "EscapeMark",
 ]);
 
 const INLINE_TAGS: Record<string, string> = {
@@ -57,26 +60,42 @@ function appendSourceText(source: string, from: number, to: number, parent: HTML
   parent.appendChild(text);
 }
 
-/** Visit what an inline syntax node renders: the source text between its
-    children, and each child that isn't a skipped syntax mark. The renderer
-    and the height estimator both walk cells through this, so they agree
-    on what a preview shows. */
+/** Visit what a table cell's inline content renders: the source text
+    between a node's children, and each child that isn't a skipped syntax
+    mark. The renderer and the height estimator both walk cells through
+    this, so they agree on what a preview shows. */
 function walkInline(
+  source: string,
   node: SyntaxNode,
   text: (from: number, to: number) => void,
   child: (child: SyntaxNode) => void
 ): void {
+  // GFM unescapes `\|` anywhere in a cell, even inside code spans, where no
+  // Escape node marks it: drop the backslash, keeping every emitted range a
+  // verbatim source slice (#108). Searches stay within the range, so a cell
+  // walk is linear in the table's size.
+  const cellText = (from: number, to: number) => {
+    const run = source.slice(from, to);
+    let start = 0;
+    let i;
+    while ((i = run.indexOf("\\|", start)) >= 0) {
+      if (i > start) text(from + start, from + i);
+      start = i + 1;
+    }
+    if (start < run.length) text(from + start, to);
+  };
   let pos = node.from;
   for (let c = node.firstChild; c; c = c.nextSibling) {
-    if (c.from > pos) text(pos, c.from);
+    if (c.from > pos) cellText(pos, c.from);
     if (!SKIPPED_NODES.has(c.name)) child(c);
     pos = c.to;
   }
-  if (pos < node.to) text(pos, node.to);
+  if (pos < node.to) cellText(pos, node.to);
 }
 
 function appendInline(source: string, node: SyntaxNode, parent: HTMLElement): void {
   walkInline(
+    source,
     node,
     (from, to) => appendSourceText(source, from, to, parent),
     (child) => parent.appendChild(renderInlineNode(source, child))
@@ -283,13 +302,14 @@ const HEADER_WIDTH_FACTOR = 1.05;
 
 /** Single-line rendered width of an inline node: its walkInline text, with
     inline code at the monospace advance. */
-function inlineWidth(node: SyntaxNode, code: boolean, layout: TableLayout): number {
+function inlineWidth(source: string, node: SyntaxNode, code: boolean, layout: TableLayout): number {
   const advance = code ? CODE_ADVANCE_EM * layout.fontSize : layout.charWidth;
   let width = 0;
   walkInline(
+    source,
     node,
     (from, to) => (width += (to - from) * advance),
-    (child) => (width += inlineWidth(child, code || child.name === "InlineCode", layout))
+    (child) => (width += inlineWidth(source, child, code || child.name === "InlineCode", layout))
   );
   return width;
 }
@@ -309,7 +329,7 @@ export function estimateTableHeight(source: string, layout: TableLayout): number
 
   const rows = table.rows.map(({ header, cells }) =>
     cells.map(({ node }) =>
-      node ? inlineWidth(node, false, layout) * (header ? HEADER_WIDTH_FACTOR : 1) : 0
+      node ? inlineWidth(source, node, false, layout) * (header ? HEADER_WIDTH_FACTOR : 1) : 0
     )
   );
   const columns = Math.max(1, rows[0]?.length ?? 0); // rows share the header's width

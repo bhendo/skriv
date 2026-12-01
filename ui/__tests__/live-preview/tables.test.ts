@@ -88,7 +88,7 @@ describe("renderTablePreview", () => {
 
   it("keeps a trailing empty cell and escaped pipes inside a cell", () => {
     const dom = renderTablePreview("| a | b |\n| --- | --- |\n| x \\| y |  |");
-    expect(cellTexts(dom)[1]).toEqual([expect.stringMatching(/^x .*\| y$/), ""]);
+    expect(cellTexts(dom)[1]).toEqual(["x | y", ""]);
   });
 
   it("pads short rows and drops excess cells to the header's width (GFM)", () => {
@@ -105,6 +105,22 @@ describe("renderTablePreview", () => {
     const tds = dom.querySelectorAll("td");
     expect(tds[1].textContent).toBe("2");
     expect(tds[1].style.textAlign).toBe("right");
+  });
+
+  // One-column table around a body cell's source.
+  const cell = (content: string) =>
+    renderTablePreview(`| a |\n| --- |\n| ${content} |`).querySelector("td")!;
+
+  it("renders a backslash escape as the character it escapes", () => {
+    expect(cell("\\*star\\*").textContent).toBe("*star*");
+  });
+
+  it("unescapes pipes inside code spans, as GFM does in table cells", () => {
+    expect(cell("`x \\| y`").querySelector("code")!.textContent).toBe("x | y");
+  });
+
+  it("keeps other escapes literal inside code", () => {
+    expect(cell("`a\\*b`").querySelector("code")!.textContent).toBe("a\\*b");
   });
 
   it("falls back to raw text when the source is not a table", () => {
@@ -178,6 +194,15 @@ describe("tableSourceOffset", () => {
     expect(tableSourceOffset(dom, clickOn(empty))).toBe(src.lastIndexOf("|  |") + 2);
   });
 
+  it("maps a caret after an unescaped pipe to the right source character", () => {
+    const src = "| a |\n| --- |\n| x \\| y |";
+    const dom = renderTablePreview(src);
+    const td = dom.querySelector("td")!;
+    // Rendered "x | y" as separate source slices: "x ", "|", " y".
+    stubCaret("caretPositionFromPoint", { offsetNode: td.lastChild, offset: 1 });
+    expect(tableSourceOffset(dom, clickOn(td))).toBe(src.lastIndexOf("y"));
+  });
+
   it("falls back to the table start outside any cell", () => {
     const dom = renderTablePreview(source);
     stubCaret("caretPositionFromPoint", null);
@@ -221,6 +246,14 @@ describe("estimateTableHeight", () => {
         layout
       )
     ).toBe(plain);
+  });
+
+  it("measures escaped characters without their backslash", () => {
+    const escaped = Array.from({ length: 150 }, () => "\\*a").join(" ");
+    const plain = Array.from({ length: 150 }, () => "xa").join(" ");
+    expect(estimateTableHeight(table([escaped]), layout)).toBe(
+      estimateTableHeight(table([plain]), layout)
+    );
   });
 
   it("gives a column of cells that render no text one line", () => {
