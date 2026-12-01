@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #108: Table preview shows backslash escapes literally
+
+- **Status**: Completed on branch `bug/108-table-cell-escapes` (PR pending review)
+- **Description**: Table preview cells render escapes as their character (`EscapeMark` skipped like other syntax marks) and unescape `\|` inside code spans per GFM's table rule, with bounded per-range searches. The reported 27-table document went from 16 rendered `\|` to 0. Unit tests cover escape rendering, code-span pipe unescaping, literal non-pipe escapes in code, click mapping across the split, and the estimator measuring without backslashes.
+- **URL**: https://github.com/bhendo/skriv/issues/108
+- **Notes**: Follow-up found in review: `SKIPPED_NODES` skips `URL` regardless of parent, so autolinks and bare URLs render as nothing in table cells; a parent-keyed skip map mirroring ProseMark's hide specs would fix it. HTML tags and entities show literally in cells, consistent with the main editor.
+
 ### 2026-12-01 - #106: Table preview shifts cells left past an empty cell
 
 - **Status**: Completed on branch `bug/106-table-empty-cells` (PR pending review)

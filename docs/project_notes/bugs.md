@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-01 - Table preview showed backslash escapes literally (#108)
+
+- **Issue**: Live-preview table cells rendered escapes verbatim: `\*star\*` showed its backslashes, and an escaped pipe inside a code span (`` `x \| y` ``, the only way to show a literal pipe in a cell's code) showed `\|` where GFM shows `|`. A 27-table report rendered 16 stray `\|`
+- **Root Cause**: The preview's skip list mirrored ProseMark's hidden marks but omitted `EscapeMark` (the backslash child ProseMark's parser extension adds to every `Escape`), so escapes rendered whole. Inside code spans there are no `Escape` nodes at all, but GFM's table rule unescapes `\|` in cell content before inline parsing, even within code
+- **Solution**: `EscapeMark` joined `SKIPPED_NODES`; `walkInline` splits cell text around `\|`, dropping the backslash while keeping every rendered text node a verbatim source slice (click mapping, #100) and the estimator (#104) measuring the same text. The split searches only within each text range — an unbounded `indexOf` scanned to the table's end per range, quadratic on large tables
+- **Prevention**: `SKIPPED_NODES` must track ProseMark's hidden marks. It is a flat set while ProseMark hides children per parent, so `URL` is skipped everywhere: autolinks (`<https://…>`) and bare URLs in a cell render as nothing (follow-up)
+
 ### 2026-12-01 - Table preview shifted cells left past an empty cell (#106)
 
 - **Issue**: In a live-preview table, a row with an empty cell (`| x |  | z |`) rendered every later cell one column left, under the wrong header; an empty header cell shifted the same way. Rows shorter or longer than the header rendered short or with extra columns instead of GFM's pad/truncate
