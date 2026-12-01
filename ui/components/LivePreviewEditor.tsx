@@ -40,6 +40,7 @@ import {
   tablePreviewExtension,
   livePreviewFormattingKeymap,
   listIndentKeymap,
+  pointerAnchorExtension,
 } from "../live-preview";
 import { useShellDocSync } from "../hooks/useShellDocSync";
 import { markdownSyntaxExtensions } from "../markdown/parser";
@@ -131,6 +132,9 @@ export const LivePreviewEditor = forwardRef<EditorHandle, LivePreviewEditorProps
             ]),
             EditorView.lineWrapping,
             marginClickExtension,
+            // Keeps clicked text under the pointer when the click folds or
+            // unfolds a block above it (#100).
+            pointerAnchorExtension(),
             markdown({
               codeLanguages: languages,
               extensions: markdownSyntaxExtensions,

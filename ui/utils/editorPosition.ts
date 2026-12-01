@@ -53,8 +53,18 @@ export function anchorScrollTop(view: EditorView, anchor: ScrollAnchor): number 
   const docLength = view.state.doc.length;
   const from = Math.min(anchor.from, docLength);
   const to = Math.min(anchor.to, docLength);
-  const pos = from + anchor.frac * (to - from);
-  const block = view.lineBlockAt(Math.min(Math.round(pos), docLength));
+  return posScrollTop(view, from + anchor.frac * (to - from));
+}
+
+/**
+ * The scrollTop that puts document position `pos` (fractional allowed) at
+ * the top of the viewport, placed proportionally by offset within its line
+ * block: exact at a block's start, estimated inside a wrapped line. Height
+ * map only, so it works outside the rendered viewport and inside scroll
+ * handlers, where CodeMirror locks coordsAtPos.
+ */
+export function posScrollTop(view: EditorView, pos: number): number {
+  const block = view.lineBlockAt(Math.min(Math.round(pos), view.state.doc.length));
   const rel =
     block.to > block.from
       ? Math.max(0, Math.min(1, (pos - block.from) / (block.to - block.from)))

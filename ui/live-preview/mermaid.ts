@@ -4,6 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import { foldableSyntaxFacet } from "@prosemark/core";
 import { createMermaidSurface } from "../mermaid/surface";
 import { focusWidgetSource, fullLineRange } from "./fold-widget";
+import { pinScrollHandler } from "./pointer-anchor";
 
 function childText(state: EditorState, node: SyntaxNodeRef, type: string): string | null {
   const child = node.node.getChild(type);
@@ -47,18 +48,21 @@ class MermaidWidget extends WidgetType {
  * (keepDecorationOnUnfold is unset), so cursor entry reveals the raw fence
  * without any guard here.
  */
-export const mermaidPreviewExtension = foldableSyntaxFacet.of({
-  nodePath: "FencedCode",
-  buildDecorations: (state, node) => {
-    const infoNode = node.node.getChild("CodeInfo");
-    // Cheap length gate before slicing — this runs for every fence on
-    // every selection change.
-    if (!infoNode || infoNode.to - infoNode.from > 16) return undefined;
-    const info = state.doc.sliceString(infoNode.from, infoNode.to).trim().toLowerCase();
-    if (info !== "mermaid") return undefined;
+export const mermaidPreviewExtension = [
+  foldableSyntaxFacet.of({
+    nodePath: "FencedCode",
+    buildDecorations: (state, node) => {
+      const infoNode = node.node.getChild("CodeInfo");
+      // Cheap length gate before slicing — this runs for every fence on
+      // every selection change.
+      if (!infoNode || infoNode.to - infoNode.from > 16) return undefined;
+      const info = state.doc.sliceString(infoNode.from, infoNode.to).trim().toLowerCase();
+      if (info !== "mermaid") return undefined;
 
-    const source = childText(state, node, "CodeText") ?? "";
-    const [from, to] = fullLineRange(state, node);
-    return Decoration.replace({ widget: new MermaidWidget(source), block: true }).range(from, to);
-  },
-});
+      const source = childText(state, node, "CodeText") ?? "";
+      const [from, to] = fullLineRange(state, node);
+      return Decoration.replace({ widget: new MermaidWidget(source), block: true }).range(from, to);
+    },
+  }),
+  pinScrollHandler, // applies focusWidgetSource's pin
+];
