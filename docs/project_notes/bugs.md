@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-01 - Table preview shifted cells left past an empty cell (#106)
+
+- **Issue**: In a live-preview table, a row with an empty cell (`| x |  | z |`) rendered every later cell one column left, under the wrong header; an empty header cell shifted the same way. Rows shorter or longer than the header rendered short or with extra columns instead of GFM's pad/truncate
+- **Root Cause**: lezer's GFM table parser emits no `TableCell` node for an empty cell, only the `TableDelimiter` pipes around it, and `renderTablePreview` built cells from the `TableCell` children
+- **Solution**: `rowCells` in `ui/live-preview/tables.ts` derives cells from the segments between a row's pipes (a blank segment before the first or after the last pipe is an outer pipe, matching lezer's own private row counting); `parseTable` normalizes body rows to the header's width. Empty cells keep a click offset just inside their opening pipe (#100); the height estimator (#104) shares the same parse
+- **Prevention**: Never count lezer `TableCell` children as columns — they skip empty cells. Escapes inside cells (`\|`, `\*`) still render with their backslash in the preview (follow-up)
+
 ### 2026-12-01 - Scrollbar jumped while scrolling table-heavy documents (#104)
 
 - **Issue**: In documents with many tables, the scrollbar thumb shrank and jumped as you scrolled, and dragging it landed short. Measured on a 593-line report with 27 tables (1280×800): height estimated 41% short at load (18,546px vs 31,581px), 16 height corrections while scrolling through, the largest 2,880px. A synthetic 20-table doc was 63% short
