@@ -2,6 +2,27 @@
 
 ## Entries
 
+### ADR-006: Stable Rust with a shared Cargo build dir (2026-12-01)
+
+**Context:**
+
+- 6b83d62 (2026-03) switched the toolchain to nightly to share compiled dependencies across worktrees via `build-dir` plus `[unstable] build-dir-new-layout` (#113)
+- `build-dir` is stable (Cargo 1.98 resolves `{cargo-cache-home}` templates without `-Z`); only the new layout still needs nightly
+- A floating `nightly` in `.mise.toml` invalidated every compiled dependency each day a new nightly landed: the shared dir grew to 4.2 GB with 14 copies of the build, undoing the cache it was meant to provide, and CI fmt/clippy followed nightly drift
+- In CI the moved build dir defeated `Swatinem/rust-cache`, which only saves `target/`: every run recompiled ~368 crates despite a full cache hit
+
+**Decision:**
+
+- Back to stable Rust (`.mise.toml`, CI); keep `build-dir = "{cargo-cache-home}/build/skriv"` for cross-worktree sharing
+- CI sets `CARGO_BUILD_BUILD_DIR` to `src-tauri/target` so rust-cache caches compiled dependencies; caches are saved only from `main` (CI now also runs on pushes to `main`) so every PR starts from a warm, shared cache. The unused `sccache-action` (no `RUSTC_WRAPPER`) is gone
+
+**Consequences:**
+
+- The toolchain moves every six weeks instead of daily; each stable bump is one full dependency rebuild locally and in CI
+- `stable` floats like Node's `lts`: CI installs the newest stable each run, while a local `stable` only moves on `rustup update`, so CI clippy can be a release ahead of local `make check` (when CI fails on an untouched lint, update locally first). Pinning an exact version in `.mise.toml` and CI is the fallback if that bites
+- Shared build-dir costs: each toolchain change leaves a dead copy behind until `cargo clean`; deleting a worktree frees nothing; `cargo clean` / `make clean` in any worktree wipes the cache for all of them; Cargo locks the build dir, so concurrent builds in different worktrees queue
+- Nightly-only Cargo features need a new ADR before they come back
+
 ### ADR-005: Remove the sensitive-directory blocklist (2026-08-14)
 
 **Context:**

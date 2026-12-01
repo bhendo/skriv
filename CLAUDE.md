@@ -5,13 +5,13 @@ Typora-style live-preview markdown editor built with Tauri, React, and CodeMirro
 ## Tech Stack
 
 - **Tauri v2** — desktop shell (Rust backend)
-- **React 18+** with TypeScript — frontend
+- **React 19** with TypeScript — frontend
 - **CodeMirror 6 + ProseMark** (`@prosemark/core`) — live-preview editor: the document is the markdown source; syntax marks hide/fold via decorations when the cursor is outside (Obsidian Live Preview model)
 - **Vite** — frontend build tool
 - **Rust stable** — backend (notify v8, tauri-plugin-dialog)
-- **sccache** — Rust compilation cache (configured in `src-tauri/.cargo/config.toml`)
+- **Shared Cargo build dir** — `src-tauri/.cargo/config.toml` sets `build-dir` so every worktree reuses compiled dependencies (ADR-006)
 - **pnpm** — fast, disk-efficient package manager (content-addressable store, hard-linked `node_modules`)
-- **mise** — dev dependency management (Node, Rust, pnpm versions pinned in `.mise.toml`)
+- **mise** — dev dependency management (Node, Rust, pnpm channels in `.mise.toml`; they float on `lts`/`latest`/`stable`, and CI tracks the same channels)
 
 ## Directory Structure
 

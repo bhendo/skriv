@@ -1,5 +1,4 @@
+# Intermediate build artifacts live outside the checkout so every worktree
+# shares one dependency cache (ADR-006). CI overrides this; see ci.yml.
 [build]
 build-dir = "{cargo-cache-home}/build/skriv"
-
-[unstable]
-build-dir-new-layout = true

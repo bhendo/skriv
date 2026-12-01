@@ -80,7 +80,6 @@ pub(crate) fn open_or_focus_paths(app: &tauri::AppHandle, paths: Vec<std::path::
     }
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(window_manager::WindowManager::new())
