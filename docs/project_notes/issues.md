@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #102: CI red on every PR: Node 26 LTS and Ubuntu 26.04 runners
+
+- **Status**: Completed on branch `chore/102-bump-test-toolchain` (PR pending review)
+- **Description**: Toolchain drift broke CI for every PR: Node 26's built-in `localStorage` shadowed jsdom's (13 unit tests), and Playwright 1.58.2 can't install browsers on the Ubuntu 26.04 `ubuntu-latest` image. Bumped `vitest` 4.1.2 → 5.1.2, `jsdom` 29.0.1 → 31.0.1, `@playwright/test` 1.58.2 → 1.65.1. `make check` (255 unit tests) and the e2e suite (79) pass on Node 26 with no overrides.
+- **URL**: https://github.com/bhendo/skriv/issues/102
+- **Notes**: Unblocks #101, whose CI failures were this drift. Rejected: `NODE_OPTIONS=--no-experimental-webstorage` (hides the clash until Node drops the flag) and pinning Node 24 / `ubuntu-24.04` (diverges from `.mise.toml`'s `lts`).
+
 ### 2026-08-14 - #98: Show file location: macOS proxy icon and folder path in window title
 
 - **Status**: Completed on branch `feature/98-file-location-hints` (PR pending review)
