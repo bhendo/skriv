@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #110: Table preview renders autolinks and bare URLs as nothing
+
+- **Status**: Completed on branch `bug/110-table-cell-urls` (PR pending review), stacked on #108's branch
+- **Description**: Table preview cells hide syntax marks per owning node (`HIDDEN_MARK`) instead of by name alone, so autolinks and bare URLs render as link-styled text and count toward height estimates; links and images render only their label, dropping a stray space before a link title. Unit tests cover autolinks, bare URLs, link/image/reference labels, and the estimator measuring an autolink (4 fail on the old code).
+- **URL**: https://github.com/bhendo/skriv/issues/110
+- **Notes**: Found in #108's review; the reported 27-table document has no URLs in its tables, so it renders unchanged. Autolinks render without `<>` in table previews (as GFM does) but keep them in the main editor, where ProseMark has no autolink hide spec.
+
 ### 2026-12-01 - #108: Table preview shows backslash escapes literally
 
 - **Status**: Completed on branch `bug/108-table-cell-escapes` (PR pending review)
