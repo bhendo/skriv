@@ -70,6 +70,7 @@ vi.mock("../../live-preview", () => ({
   livePreviewFormattingKeymap: [],
   listIndentKeymap: [],
   pointerAnchorExtension: () => [],
+  seedTableLayout: () => {},
 }));
 
 vi.mock("../../markdown/parser", () => ({

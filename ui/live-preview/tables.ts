@@ -1,4 +1,4 @@
-import { Decoration, EditorView, WidgetType } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { foldableSyntaxFacet } from "@prosemark/core";
 import type { SyntaxNode } from "@lezer/common";
 import { sourceMarkdownParser } from "../markdown/parser";
@@ -57,27 +57,30 @@ function appendSourceText(source: string, from: number, to: number, parent: HTML
   parent.appendChild(text);
 }
 
-function appendInline(
-  source: string,
-  container: SyntaxNode,
-  from: number,
-  to: number,
-  parent: HTMLElement
+/** Visit what an inline syntax node renders: the source text between its
+    children, and each child that isn't a skipped syntax mark. The renderer
+    and the height estimator both walk cells through this, so they agree
+    on what a preview shows. */
+function walkInline(
+  node: SyntaxNode,
+  text: (from: number, to: number) => void,
+  child: (child: SyntaxNode) => void
 ): void {
-  let pos = from;
-  for (let child = container.firstChild; child; child = child.nextSibling) {
-    if (child.to <= from || child.from >= to) continue;
-    if (child.from > pos) {
-      appendSourceText(source, pos, child.from, parent);
-    }
-    if (!SKIPPED_NODES.has(child.name)) {
-      parent.appendChild(renderInlineNode(source, child));
-    }
-    pos = child.to;
+  let pos = node.from;
+  for (let c = node.firstChild; c; c = c.nextSibling) {
+    if (c.from > pos) text(pos, c.from);
+    if (!SKIPPED_NODES.has(c.name)) child(c);
+    pos = c.to;
   }
-  if (pos < to) {
-    appendSourceText(source, pos, to, parent);
-  }
+  if (pos < node.to) text(pos, node.to);
+}
+
+function appendInline(source: string, node: SyntaxNode, parent: HTMLElement): void {
+  walkInline(
+    node,
+    (from, to) => appendSourceText(source, from, to, parent),
+    (child) => parent.appendChild(renderInlineNode(source, child))
+  );
 }
 
 function renderInlineNode(source: string, node: SyntaxNode): HTMLElement {
@@ -87,7 +90,7 @@ function renderInlineNode(source: string, node: SyntaxNode): HTMLElement {
     // away from the app on click.
     el.className = "cm-table-link";
   }
-  appendInline(source, node, node.from, node.to, el);
+  appendInline(source, node, el);
   return el;
 }
 
@@ -100,7 +103,7 @@ function renderCell(
   const el = document.createElement(tag);
   if (align) el.style.textAlign = align;
   sourceStart.set(el, cell.from);
-  appendInline(source, cell, cell.from, cell.to, el);
+  appendInline(source, cell, el);
   return el;
 }
 
@@ -136,6 +139,28 @@ export function tableSourceOffset(
   return (cell && dom.contains(cell) ? sourceStart.get(cell) : undefined) ?? 0;
 }
 
+interface ParsedTable {
+  node: SyntaxNode;
+  rows: { header: boolean; cells: SyntaxNode[] }[];
+}
+
+/** Parse a table's source into its header and body rows' cells, or null
+    if the source no longer parses as a table. */
+function parseTable(source: string): ParsedTable | null {
+  const node = sourceMarkdownParser.parse(source).topNode.getChild("Table");
+  if (!node) return null;
+  const rows: ParsedTable["rows"] = [];
+  for (let row = node.firstChild; row; row = row.nextSibling) {
+    if (row.name !== "TableHeader" && row.name !== "TableRow") continue;
+    const cells: SyntaxNode[] = [];
+    for (let cell = row.firstChild; cell; cell = cell.nextSibling) {
+      if (cell.name === "TableCell") cells.push(cell);
+    }
+    rows.push({ header: row.name === "TableHeader", cells });
+  }
+  return { node, rows };
+}
+
 /**
  * Render a GFM table's source text to a preview DOM element. Falls back to
  * plain <pre> text if the source no longer parses as a table.
@@ -144,9 +169,8 @@ export function renderTablePreview(source: string): HTMLElement {
   const dom = document.createElement("div");
   dom.className = "cm-table-preview";
 
-  const tree = sourceMarkdownParser.parse(source);
-  const tableNode = tree.topNode.getChild("Table");
-  if (!tableNode) {
+  const parsed = parseTable(source);
+  if (!parsed) {
     const pre = document.createElement("pre");
     pre.textContent = source;
     dom.appendChild(pre);
@@ -155,25 +179,19 @@ export function renderTablePreview(source: string): HTMLElement {
 
   // The alignment row is the only TableDelimiter that is a direct child of
   // Table (the `|` separators inside rows belong to TableHeader/TableRow).
-  const delimiter = tableNode.getChild("TableDelimiter");
+  const delimiter = parsed.node.getChild("TableDelimiter");
   const alignments = delimiter ? parseAlignments(source.slice(delimiter.from, delimiter.to)) : [];
 
   const table = document.createElement("table");
   let tbody: HTMLTableSectionElement | null = null;
 
-  for (let row = tableNode.firstChild; row; row = row.nextSibling) {
-    const isHeader = row.name === "TableHeader";
-    if (!isHeader && row.name !== "TableRow") continue;
-
+  for (const { header, cells } of parsed.rows) {
     const tr = document.createElement("tr");
-    let i = 0;
-    for (let cell = row.firstChild; cell; cell = cell.nextSibling) {
-      if (cell.name !== "TableCell") continue;
-      tr.appendChild(renderCell(source, cell, isHeader ? "th" : "td", alignments[i] ?? null));
-      i++;
-    }
+    cells.forEach((cell, i) => {
+      tr.appendChild(renderCell(source, cell, header ? "th" : "td", alignments[i] ?? null));
+    });
 
-    if (isHeader) {
+    if (header) {
       const thead = document.createElement("thead");
       thead.appendChild(tr);
       table.appendChild(thead);
@@ -190,13 +208,151 @@ export function renderTablePreview(source: string): HTMLElement {
   return dom;
 }
 
+/** Layout metrics a table preview's rendered height depends on. */
+export interface TableLayout {
+  /** Width of the content column the table fills (px). */
+  width: number;
+  fontSize: number;
+  lineHeight: number;
+  /** Average prose glyph advance (px). */
+  charWidth: number;
+}
+
+/** The theme's base layout (skriv.css: 16px font, 1.7 line height, 860px
+    content column). */
+export const DEFAULT_TABLE_LAYOUT: TableLayout = {
+  width: 860,
+  fontSize: 16,
+  lineHeight: 27.2,
+  charWidth: 8,
+};
+
+// Box metrics from the .cm-table-preview rules in skriv.css (keep in sync).
+const CELL_PADDING_X = 24; // 12px each side
+const CELL_PADDING_Y = 16; // 8px top and bottom
+const BORDER = 1; // collapsed cell borders
+const ROOT_PADDING_EM = 1.6; // 0.8em top and bottom
+// Inline code renders at 0.9em in a monospace face (~0.6em advance).
+const CODE_ADVANCE_EM = 0.54;
+// Prose wraps at word boundaries, leaving each line partly unfilled.
+const WRAP_FILL = 0.92;
+// Header cells are bold, which widens glyphs.
+const HEADER_WIDTH_FACTOR = 1.05;
+
+/** Single-line rendered width of an inline node: its walkInline text, with
+    inline code at the monospace advance. */
+function inlineWidth(node: SyntaxNode, code: boolean, layout: TableLayout): number {
+  const advance = code ? CODE_ADVANCE_EM * layout.fontSize : layout.charWidth;
+  let width = 0;
+  walkInline(
+    node,
+    (from, to) => (width += (to - from) * advance),
+    (child) => (width += inlineWidth(child, code || child.name === "InlineCode", layout))
+  );
+  return width;
+}
+
+/**
+ * Estimate a table preview's rendered height from its source, for
+ * CodeMirror's height map before the widget is drawn (#104). Models the
+ * browser's auto table layout: each column gets its min-content width
+ * (about one character, since cells break words anywhere) plus a share of
+ * the remaining width proportional to its single-line content width; each
+ * row is as many lines tall as its most-wrapped cell.
+ */
+export function estimateTableHeight(source: string, layout: TableLayout): number {
+  const rootPadding = ROOT_PADDING_EM * layout.fontSize;
+  const table = parseTable(source);
+  if (!table) return rootPadding + source.split("\n").length * layout.lineHeight;
+
+  const rows = table.rows.map(({ header, cells }) =>
+    cells.map((cell) => inlineWidth(cell, false, layout) * (header ? HEADER_WIDTH_FACTOR : 1))
+  );
+  const columns = Math.max(1, ...rows.map((cells) => cells.length));
+  const content = new Array<number>(columns).fill(0);
+  for (const cells of rows) cells.forEach((w, c) => (content[c] = Math.max(content[c], w)));
+  const total = content.reduce((a, b) => a + b, 0);
+  const minimum = layout.charWidth;
+  const available = Math.max(
+    columns * minimum,
+    layout.width - columns * CELL_PADDING_X - (columns + 1) * BORDER
+  );
+  const widths = content.map((w) =>
+    total <= available
+      ? (w * available) / (total || 1)
+      : minimum + ((available - columns * minimum) * w) / total
+  );
+
+  let height = rootPadding + BORDER;
+  for (const cells of rows) {
+    const lines = Math.max(
+      1,
+      ...cells.map((w, c) => (w > 0 ? Math.ceil(w / (widths[c] * WRAP_FILL)) : 1))
+    );
+    height += CELL_PADDING_Y + BORDER + lines * layout.lineHeight;
+  }
+  return Math.round(height);
+}
+
+// The layout estimates are computed with. CodeMirror reads estimates while
+// constructing a view, before anything is measured, and never re-estimates
+// a block afterwards, so the editor seeds this from its host element first;
+// the tracker below then follows the live view's content width.
+let layout = DEFAULT_TABLE_LAYOUT;
+
+/** Seed table estimates with the content width `host` will give the editor,
+    before the view that renders into it exists. */
+export function seedTableLayout(host: HTMLElement): void {
+  const style = getComputedStyle(host);
+  const maxWidth = parseFloat(style.getPropertyValue("--skriv-editor-max-width"));
+  const paddingX = parseFloat(style.getPropertyValue("--skriv-editor-padding-x"));
+  const width = Math.min(maxWidth, host.clientWidth - 2 * paddingX);
+  if (width > 0) layout = { ...layout, width };
+}
+
+const LAYOUT_MEASURE = {};
+
+// Re-reads the layout when the content column's width changes (not on every
+// height change, which would add a measure pass while scrolling).
+const layoutTracker = ViewPlugin.define((view) => {
+  if (typeof ResizeObserver !== "function") return {};
+  let width = -1;
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width === width) return;
+    width = entry.contentRect.width;
+    view.requestMeasure({
+      key: LAYOUT_MEASURE,
+      read: (v): TableLayout => ({
+        width,
+        fontSize: parseFloat(getComputedStyle(v.contentDOM).fontSize),
+        lineHeight: v.defaultLineHeight,
+        charWidth: v.defaultCharacterWidth,
+      }),
+      write: (measured) => {
+        if (measured.width > 0) layout = measured;
+      },
+    });
+  });
+  observer.observe(view.contentDOM);
+  return { destroy: () => observer.disconnect() };
+});
+
 class TableWidget extends WidgetType {
+  private estimate?: number;
+
   constructor(readonly source: string) {
     super();
   }
 
   eq(other: TableWidget): boolean {
     return other.source === this.source;
+  }
+
+  // CodeMirror reads this only when a table enters the height map undrawn,
+  // so it is computed lazily: ProseMark rebuilds fold widgets on every
+  // selection change, and those rebuilt (eq) instances are never asked.
+  get estimatedHeight(): number {
+    return (this.estimate ??= estimateTableHeight(this.source, layout));
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -230,4 +386,5 @@ export const tablePreviewExtension = [
     },
   }),
   pinScrollHandler, // applies focusWidgetSource's pin
+  layoutTracker, // keeps estimatedHeight's layout current (#104)
 ];
