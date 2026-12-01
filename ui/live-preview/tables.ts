@@ -96,14 +96,14 @@ function renderInlineNode(source: string, node: SyntaxNode): HTMLElement {
 
 function renderCell(
   source: string,
-  cell: SyntaxNode,
+  cell: TableCellSlot,
   tag: "th" | "td",
   align: ColumnAlignment
 ): HTMLTableCellElement {
   const el = document.createElement(tag);
   if (align) el.style.textAlign = align;
   sourceStart.set(el, cell.from);
-  appendInline(source, cell, el);
+  if (cell.node) appendInline(source, cell.node, el);
   return el;
 }
 
@@ -139,24 +139,66 @@ export function tableSourceOffset(
   return (cell && dom.contains(cell) ? sourceStart.get(cell) : undefined) ?? 0;
 }
 
+/** One cell of a row: its content node (null when the cell is empty) and
+    the source offset a click on it maps to (#100). */
+interface TableCellSlot {
+  node: SyntaxNode | null;
+  from: number;
+}
+
 interface ParsedTable {
   node: SyntaxNode;
-  rows: { header: boolean; cells: SyntaxNode[] }[];
+  rows: { header: boolean; cells: TableCellSlot[] }[];
+}
+
+/**
+ * A row's cells, one per segment between its pipes (#106). lezer emits no
+ * TableCell for an empty cell, only the pipes around it, so cells must come
+ * from the delimiters. A segment before the first pipe or after the last
+ * one holds no cell when it is blank: those are the row's outer pipes.
+ */
+function rowCells(row: SyntaxNode): TableCellSlot[] {
+  const cells: TableCellSlot[] = [];
+  let start = row.from;
+  let node: SyntaxNode | null = null;
+  // An empty cell's click lands just inside its opening pipe.
+  const close = (end: number) => cells.push({ node, from: node?.from ?? Math.min(start + 1, end) });
+  for (let child = row.firstChild; child; child = child.nextSibling) {
+    if (child.name === "TableCell") {
+      node = child;
+    } else if (child.name === "TableDelimiter") {
+      close(child.from);
+      start = child.to;
+      node = null;
+    }
+  }
+  close(row.to);
+  if (cells.length > 1 && !cells[0].node) cells.shift();
+  if (cells.length > 1 && !cells[cells.length - 1].node) cells.pop();
+  return cells;
 }
 
 /** Parse a table's source into its header and body rows' cells, or null
-    if the source no longer parses as a table. */
+    if the source no longer parses as a table. Body rows are normalized to
+    the header's width as GFM specifies: short rows padded with empty
+    cells, excess cells dropped. */
 function parseTable(source: string): ParsedTable | null {
   const node = sourceMarkdownParser.parse(source).topNode.getChild("Table");
   if (!node) return null;
   const rows: ParsedTable["rows"] = [];
+  let columns = 0;
   for (let row = node.firstChild; row; row = row.nextSibling) {
-    if (row.name !== "TableHeader" && row.name !== "TableRow") continue;
-    const cells: SyntaxNode[] = [];
-    for (let cell = row.firstChild; cell; cell = cell.nextSibling) {
-      if (cell.name === "TableCell") cells.push(cell);
+    if (row.name === "TableHeader") {
+      const cells = rowCells(row);
+      columns = cells.length;
+      rows.push({ header: true, cells });
+    } else if (row.name === "TableRow") {
+      const cells = rowCells(row);
+      rows.push({
+        header: false,
+        cells: Array.from({ length: columns }, (_, i) => cells[i] ?? { node: null, from: row.to }),
+      });
     }
-    rows.push({ header: row.name === "TableHeader", cells });
   }
   return { node, rows };
 }
@@ -266,9 +308,11 @@ export function estimateTableHeight(source: string, layout: TableLayout): number
   if (!table) return rootPadding + source.split("\n").length * layout.lineHeight;
 
   const rows = table.rows.map(({ header, cells }) =>
-    cells.map((cell) => inlineWidth(cell, false, layout) * (header ? HEADER_WIDTH_FACTOR : 1))
+    cells.map(({ node }) =>
+      node ? inlineWidth(node, false, layout) * (header ? HEADER_WIDTH_FACTOR : 1) : 0
+    )
   );
-  const columns = Math.max(1, ...rows.map((cells) => cells.length));
+  const columns = Math.max(1, rows[0]?.length ?? 0); // rows share the header's width
   const content = new Array<number>(columns).fill(0);
   for (const cells of rows) cells.forEach((w, c) => (content[c] = Math.max(content[c], w)));
   const total = content.reduce((a, b) => a + b, 0);
