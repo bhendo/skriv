@@ -1,13 +1,18 @@
 [package]
 name = "skriv"
 version = "0.1.0"
-description = "A Typora-style WYSIWYG markdown editor"
+description = "A Typora-style live-preview markdown editor"
 authors = []
 edition = "2021"
 
 [lib]
 name = "skriv_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

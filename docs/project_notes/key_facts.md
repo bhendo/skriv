@@ -31,7 +31,7 @@ pivot, ADR-003; see git history if archaeology is ever needed.)
 
 - **Per-window events need both halves**: Rust `emit_to(label, ...)` AND frontend `getCurrentWindow().listen(...)`. A global `listen()` from `@tauri-apps/api/event` registers target `Any` and receives every event regardless of the emit target; `win.emit(...)` broadcasts. See bugs.md 2026-08-11.
 - **Menu accelerators are macOS-only** (`accel()` in `src-tauri/src/menu.rs`): on macOS the webview sees keydown FIRST and `preventDefault` suppresses the menu key equivalent (verified: Cmd+M toggles source mode, not the Window menu's Minimize), so `useKeyboardShortcuts` always wins and the accelerators are hints/fallbacks. Windows/Linux interception order differs per backend, so menu items carry no accelerators there.
-- **Recents**: JSON array of canonical paths at `app_config_dir()/recents.json` (`~/Library/Application Support/com.skriv.editor/` on macOS), capped at 15, pruned of deleted files on read. Recording happens in `read_file`/`write_new_file` only — every open flow funnels through `read_file` — and runs on a blocking-task thread; the `recents-changed` broadcast carries the pruned list as payload.
+- **Recents**: JSON array of canonical paths at `app_config_dir()/recents.json` (`~/Library/Application Support/com.skriv.editor/` on macOS), capped at 15, pruned of deleted files on read. Recording happens in `open_document` (every open flow funnels through it; reload-after-external-change passes `record_recent: false`) and `write_new_file` only, and runs on a blocking-task thread; the `recents-changed` broadcast carries the pruned list as payload.
 
 ## Debugging Frontend Code
 

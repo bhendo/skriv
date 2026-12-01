@@ -50,7 +50,7 @@ docs/plans/    Design document and implementation plan
 ## Tech Stack
 
 - **Tauri v2** — desktop shell
-- **React 18+** with TypeScript — frontend
+- **React 19** with TypeScript — frontend
 - **CodeMirror 6 + ProseMark** — live-preview markdown editor
 - **Vite** — frontend build tool
 - **Rust** — backend (notify v8 for file watching, tauri-plugin-dialog for native dialogs)
