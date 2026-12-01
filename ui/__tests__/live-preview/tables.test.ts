@@ -123,6 +123,29 @@ describe("renderTablePreview", () => {
     expect(cell("`a\\*b`").querySelector("code")!.textContent).toBe("a\\*b");
   });
 
+  it("renders an autolink's URL as a link, without its angle brackets", () => {
+    const td = cell("<https://a.test>");
+    expect(td.textContent).toBe("https://a.test");
+    expect([...td.querySelectorAll(".cm-table-link")].map((l) => l.textContent)).toEqual([
+      "https://a.test",
+    ]);
+  });
+
+  it("renders bare URLs as links", () => {
+    const td = cell("see https://b.test and www.e.test");
+    expect(td.textContent).toBe("see https://b.test and www.e.test");
+    expect([...td.querySelectorAll(".cm-table-link")].map((l) => l.textContent)).toEqual([
+      "https://b.test",
+      "www.e.test",
+    ]);
+  });
+
+  it("shows only a link's or image's label, hiding its destination", () => {
+    expect(cell('[t](https://c.test "T")').textContent).toBe("t");
+    expect(cell('![alt](d.png "T")').textContent).toBe("alt");
+    expect(cell("[r][ref]").textContent).toBe("r");
+  });
+
   it("falls back to raw text when the source is not a table", () => {
     const dom = renderTablePreview("just a paragraph");
     expect(dom.querySelector("table")).toBeNull();
@@ -253,6 +276,13 @@ describe("estimateTableHeight", () => {
     const plain = Array.from({ length: 150 }, () => "xa").join(" ");
     expect(estimateTableHeight(table([escaped]), layout)).toBe(
       estimateTableHeight(table([plain]), layout)
+    );
+  });
+
+  it("measures an autolink's URL, which the preview shows", () => {
+    const url = `<https://${"x".repeat(400)}.test>`;
+    expect(estimateTableHeight(table([url]), layout)).toBeGreaterThan(
+      estimateTableHeight(table(["x"]), layout) + layout.lineHeight
     );
   });
 

@@ -33,19 +33,25 @@ export function parseAlignments(delimiterRow: string): ColumnAlignment[] {
     });
 }
 
-// Syntax-only nodes skipped when rendering inline content. URL is included
-// because link previews show the link text, not the destination.
-// EscapeMark is the backslash of an escape (ProseMark's parser extension
-// marks it), so an escape renders as the character it escapes (#108).
-const SKIPPED_NODES = new Set([
-  "EmphasisMark",
-  "CodeMark",
-  "LinkMark",
-  "StrikethroughMark",
-  "URL",
-  "LinkTitle",
-  "EscapeMark",
-]);
+// The syntax mark a preview hides under each node that owns one, keyed by
+// owner because a mark's visibility depends on it (#110). This follows
+// ProseMark's hide specs (defaultHidableSpecs isn't exported), plus an
+// autolink's angle brackets, which GFM renders without. EscapeMark is an
+// escape's backslash (#108).
+const HIDDEN_MARK: Record<string, string> = {
+  Emphasis: "EmphasisMark",
+  StrongEmphasis: "EmphasisMark",
+  InlineCode: "CodeMark",
+  Strikethrough: "StrikethroughMark",
+  Link: "LinkMark",
+  Image: "LinkMark",
+  Autolink: "LinkMark",
+  Escape: "EscapeMark",
+};
+
+// Rendered as link-styled spans: links, and URLs that show as their own text
+// (autolinks and bare URLs; a link's destination never renders).
+const LINK_NODES = new Set(["Link", "URL"]);
 
 const INLINE_TAGS: Record<string, string> = {
   StrongEmphasis: "strong",
@@ -61,9 +67,10 @@ function appendSourceText(source: string, from: number, to: number, parent: HTML
 }
 
 /** Visit what a table cell's inline content renders: the source text
-    between a node's children, and each child that isn't a skipped syntax
-    mark. The renderer and the height estimator both walk cells through
-    this, so they agree on what a preview shows. */
+    between a node's children, and each child that isn't the mark the node
+    hides (HIDDEN_MARK), up to the end of a link's or image's label.
+    The renderer and the height estimator both walk cells through this, so
+    they agree on what a preview shows. */
 function walkInline(
   source: string,
   node: SyntaxNode,
@@ -84,10 +91,14 @@ function walkInline(
     }
     if (start < run.length) text(from + start, to);
   };
+  const hidden = HIDDEN_MARK[node.name];
   let pos = node.from;
   for (let c = node.firstChild; c; c = c.nextSibling) {
     if (c.from > pos) cellText(pos, c.from);
-    if (!SKIPPED_NODES.has(c.name)) child(c);
+    // A `]` mark closes a link's or image's label. Only the label shows: not
+    // the destination, title, or reference label after it.
+    if (c.name === "LinkMark" && source[c.from] === "]") return;
+    if (c.name !== hidden) child(c);
     pos = c.to;
   }
   if (pos < node.to) cellText(pos, node.to);
@@ -104,7 +115,7 @@ function appendInline(source: string, node: SyntaxNode, parent: HTMLElement): vo
 
 function renderInlineNode(source: string, node: SyntaxNode): HTMLElement {
   const el = document.createElement(INLINE_TAGS[node.name] ?? "span");
-  if (node.name === "Link") {
+  if (LINK_NODES.has(node.name)) {
     // Styled span, not an anchor — a real href would navigate the webview
     // away from the app on click.
     el.className = "cm-table-link";
