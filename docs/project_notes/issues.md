@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #100: Clicks near tables leave the cursor away from the click target in long documents
+
+- **Status**: Completed on branch `bug/100-click-drift-near-tables` (PR pending review)
+- **Description**: Three fixes so a click puts the cursor on the text under the pointer and keeps it there. (1) Table and mermaid preview spacing moved from margin to padding — CodeMirror measures blocks without margins, so each rendered widget drifted the height map 25.6px and clicks resolved lines below the pointer. (2) Table preview clicks map to the exact source character (source-offset text nodes + caret hit-test, cell-start fallback) instead of the table's header line. (3) `pointerAnchorExtension` pins the clicked position to its mousedown viewport offset through fold/unfold reflow; widget activations (`focusWidgetSource`) pin the same way. On the reported 27-table document: text-line clicks 63/78 → 77/77 on target (≤5px from the pointer), table-cell clicks 0/18 → 18/18 (median 3px).
+- **URL**: https://github.com/bhendo/skriv/issues/100
+- **Notes**: Out of scope, recorded on the issue: lezer emits no `TableCell` for empty cells, so `renderTablePreview` shifts the rest of the row left; `TableWidget` has no `estimatedHeight`, so unrendered tables are estimated at one line. Cell-click pins estimate the character's height within a long wrapped raw row proportionally (worst case seen: right row, 135px from the pointer).
+
 ### 2026-12-01 - #102: CI red on every PR: Node 26 LTS and Ubuntu 26.04 runners
 
 - **Status**: Completed on branch `chore/102-bump-test-toolchain` (PR pending review)
