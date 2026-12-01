@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #104: Unrendered tables are estimated at one line, so the scrollbar jumps
+
+- **Status**: Completed on branch `bug/104-table-height-estimates` (PR pending review)
+- **Description**: `TableWidget` now has a real `estimatedHeight`, computed lazily from the table source by `estimateTableHeight` (auto-table-layout model sharing the renderer's inline walk and table parse). Layout is seeded from the editor host before the view exists (`seedTableLayout`, reading `--skriv-editor-max-width` and `--skriv-editor-padding-x`) and kept current by a ResizeObserver on the content DOM. On the 27-table report: document height error at load −41% → −8%, largest scroll correction 2,880px → 306px; at a 900px window −12%. New e2e `table-height.spec.ts` (fails on old code at 63% error) and estimator unit tests.
+- **URL**: https://github.com/bhendo/skriv/issues/104
+- **Notes**: `source-mode.spec.ts`'s large-table toggle test relied on one-line estimates keeping the paragraphs below the table rendered at load; it now scrolls down in steps until its click target is drawn. Residual document error comes from CodeMirror's own estimates for undrawn non-table lines (headings, rules). Follow-ups: mermaid diagrams have the same one-line estimate; a parse cache could avoid re-parsing a table in toDOM right after estimating it (µs for typical tables).
+
 ### 2026-12-01 - #100: Clicks near tables leave the cursor away from the click target in long documents
 
 - **Status**: Completed on branch `bug/100-click-drift-near-tables` (PR pending review)

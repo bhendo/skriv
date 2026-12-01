@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-01 - Scrollbar jumped while scrolling table-heavy documents (#104)
+
+- **Issue**: In documents with many tables, the scrollbar thumb shrank and jumped as you scrolled, and dragging it landed short. Measured on a 593-line report with 27 tables (1280×800): height estimated 41% short at load (18,546px vs 31,581px), 16 height corrections while scrolling through, the largest 2,880px. A synthetic 20-table doc was 63% short
+- **Root Cause**: `TableWidget` had no `estimatedHeight`, so CodeMirror sized every undrawn table at one line. CodeMirror reads a block widget's estimate only when it enters the height map — during view construction, before anything is measured — and never re-estimates a block afterwards (height-oracle refreshes skip blocks; eq-equal rebuilt widgets are not re-read)
+- **Solution**: `estimateTableHeight(source, layout)` in `ui/live-preview/tables.ts` models the browser's auto table layout from the table source: per-cell rendered width (walked with the renderer's own `walkInline`, inline code at the monospace advance), column widths of min-content plus a share proportional to content width, rows as tall as their most-wrapped cell, plus the box metrics from `skriv.css`. `LivePreviewEditor` seeds the layout from its host element before constructing the view (`seedTableLayout`), and a ResizeObserver tracker follows width changes. Per-table estimates landed at 91–112% of rendered height (summed −0.2%) on the report; document error −41% → −8% (the rest is CodeMirror's own estimates for undrawn headings and rules), largest jump 2,880px → 306px
+- **Prevention**: Every block fold widget needs a real `estimatedHeight` (mermaid still lacks one). The estimator's box constants mirror `skriv.css`; change both together. Width changes don't re-estimate blocks already in the height map, only new ones. E2E tests can no longer assume content below a large widget is rendered at load: scroll it into CodeMirror's rendered range first (in steps — CodeMirror biases its render margin toward the scroll direction, so a jump to the bottom may not draw what's just above the viewport)
+
 ### 2026-12-01 - Clicks near tables put the cursor lines (or screens) away from the pointer (#100)
 
 - **Issue**: In long documents with tables, clicking text often left the cursor elsewhere — a line or three off, on a table's header line, or on the right line but scrolled offscreen with another section under the pointer. Measured on a 593-line report with 27 tables (1280×800): 15/78 text-line clicks missed by 1–3 lines (one ended 1409px away), 0/18 table-cell clicks reached the clicked row (2–14 lines off, median 232px from the pointer)
