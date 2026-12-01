@@ -4,6 +4,7 @@ import type { EditorView } from "@codemirror/view";
 import {
   captureEditorPosition,
   anchorScrollTop,
+  posScrollTop,
   holdScrollAnchor,
 } from "../../utils/editorPosition";
 
@@ -140,6 +141,19 @@ describe("anchorScrollTop", () => {
 
     expect(lineBlockAt).toHaveBeenCalledWith(5);
     expect(lineBlockAt).not.toHaveBeenCalledWith(50);
+  });
+});
+
+describe("posScrollTop", () => {
+  it("places a block start exactly and inner positions proportionally", () => {
+    const { view } = makeRestoreView({
+      doc: "x".repeat(200),
+      paddingTop: 16,
+      blocks: [block(0, 99, 0, 40), block(100, 200, 40, 200)],
+    });
+
+    expect(posScrollTop(view, 100)).toBe(56); // block top + padding
+    expect(posScrollTop(view, 150)).toBe(156); // halfway into a wrapped line
   });
 });
 

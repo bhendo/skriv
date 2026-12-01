@@ -145,15 +145,21 @@ body,
   --pm-syntax-invalid: #e06c75;
 }
 
-/* Table preview widgets */
+/* Block widget roots: vertical spacing must be padding, never margin.
+   CodeMirror measures each block with getBoundingClientRect(), which
+   excludes margins (including a child's margins collapsing through the
+   root), so every margin pixel drifts the height map below the widget and
+   clicks there resolve to lines below the one under the pointer (#100).
+   e2e/tests/click-position.spec.ts guards the invariant. */
 .live-preview-editor .cm-table-preview {
   cursor: text;
+  padding: 0.8em 0;
 }
 
 .live-preview-editor .cm-table-preview table {
   border-collapse: collapse;
   width: 100%;
-  margin: 0.8em 0;
+  margin: 0;
 }
 
 .live-preview-editor .cm-table-preview th,
@@ -188,9 +194,10 @@ body,
   text-decoration: underline;
 }
 
-/* Mermaid diagram blocks */
+/* Mermaid diagram blocks (a block widget root: padding, not margin; see
+   the table preview note above) */
 .live-preview-editor .mermaid-block {
-  margin: 0.8em 0;
+  padding: 0.8em 0;
 }
 
 .live-preview-editor .mermaid-svg-container {

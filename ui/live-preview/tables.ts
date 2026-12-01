@@ -3,6 +3,13 @@ import { foldableSyntaxFacet } from "@prosemark/core";
 import type { SyntaxNode } from "@lezer/common";
 import { sourceMarkdownParser } from "../markdown/parser";
 import { focusWidgetSource, fullLineRange } from "./fold-widget";
+import { pinScrollHandler } from "./pointer-anchor";
+
+// Source offset (into the table's source text) where each rendered text node
+// and cell starts. Every text node in a preview is a verbatim slice of the
+// source, so a caret offset inside one maps back to the exact source
+// character (#100).
+const sourceStart = new WeakMap<Node, number>();
 
 // The shared standalone parser lets the widget render from the table's source
 // text alone (a pure source → DOM function, unit-testable without an editor
@@ -44,6 +51,12 @@ const INLINE_TAGS: Record<string, string> = {
   Strikethrough: "s",
 };
 
+function appendSourceText(source: string, from: number, to: number, parent: HTMLElement): void {
+  const text = document.createTextNode(source.slice(from, to));
+  sourceStart.set(text, from);
+  parent.appendChild(text);
+}
+
 function appendInline(
   source: string,
   container: SyntaxNode,
@@ -55,7 +68,7 @@ function appendInline(
   for (let child = container.firstChild; child; child = child.nextSibling) {
     if (child.to <= from || child.from >= to) continue;
     if (child.from > pos) {
-      parent.appendChild(document.createTextNode(source.slice(pos, child.from)));
+      appendSourceText(source, pos, child.from, parent);
     }
     if (!SKIPPED_NODES.has(child.name)) {
       parent.appendChild(renderInlineNode(source, child));
@@ -63,7 +76,7 @@ function appendInline(
     pos = child.to;
   }
   if (pos < to) {
-    parent.appendChild(document.createTextNode(source.slice(pos, to)));
+    appendSourceText(source, pos, to, parent);
   }
 }
 
@@ -86,8 +99,41 @@ function renderCell(
 ): HTMLTableCellElement {
   const el = document.createElement(tag);
   if (align) el.style.textAlign = align;
+  sourceStart.set(el, cell.from);
   appendInline(source, cell, cell.from, cell.to, el);
   return el;
+}
+
+function caretFromPoint(x: number, y: number): { node: Node; offset: number } | null {
+  // caretPositionFromPoint is the standard; WebKit (the macOS webview) long
+  // shipped only caretRangeFromPoint.
+  if (typeof document.caretPositionFromPoint === "function") {
+    const caret = document.caretPositionFromPoint(x, y);
+    return caret ? { node: caret.offsetNode, offset: caret.offset } : null;
+  }
+  if (typeof document.caretRangeFromPoint === "function") {
+    const range = document.caretRangeFromPoint(x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+  }
+  return null;
+}
+
+/**
+ * Resolve a click on a table preview to an offset into the table's source
+ * text: the exact character under the pointer when the caret lands in cell
+ * text, else the start of the clicked cell, else the start of the table.
+ */
+export function tableSourceOffset(
+  dom: HTMLElement,
+  event: Pick<MouseEvent, "target" | "clientX" | "clientY">
+): number {
+  const caret = caretFromPoint(event.clientX, event.clientY);
+  if (caret?.node.nodeType === Node.TEXT_NODE && dom.contains(caret.node)) {
+    const start = sourceStart.get(caret.node);
+    if (start !== undefined) return start + caret.offset;
+  }
+  const cell = event.target instanceof Element ? event.target.closest("td, th") : null;
+  return (cell && dom.contains(cell) ? sourceStart.get(cell) : undefined) ?? 0;
 }
 
 /**
@@ -155,11 +201,11 @@ class TableWidget extends WidgetType {
 
   toDOM(view: EditorView): HTMLElement {
     const dom = renderTablePreview(this.source);
-    // Clicking the preview moves the cursor into the table source, which
-    // unfolds the widget back to editable pipe syntax.
+    // Clicking the preview moves the cursor to the clicked spot in the
+    // table source, which unfolds the widget back to editable pipe syntax.
     dom.addEventListener("mousedown", (e) => {
       e.preventDefault();
-      focusWidgetSource(view, dom);
+      focusWidgetSource(view, dom, { offset: tableSourceOffset(dom, e), clientY: e.clientY });
     });
     return dom;
   }
@@ -174,11 +220,14 @@ class TableWidget extends WidgetType {
  * buildDecorations while the selection is outside the node, so cursor entry
  * reveals the raw pipe syntax without any guard here.
  */
-export const tablePreviewExtension = foldableSyntaxFacet.of({
-  nodePath: "Table",
-  buildDecorations: (state, node) => {
-    const [from, to] = fullLineRange(state, node);
-    const source = state.doc.sliceString(from, to);
-    return Decoration.replace({ widget: new TableWidget(source), block: true }).range(from, to);
-  },
-});
+export const tablePreviewExtension = [
+  foldableSyntaxFacet.of({
+    nodePath: "Table",
+    buildDecorations: (state, node) => {
+      const [from, to] = fullLineRange(state, node);
+      const source = state.doc.sliceString(from, to);
+      return Decoration.replace({ widget: new TableWidget(source), block: true }).range(from, to);
+    },
+  }),
+  pinScrollHandler, // applies focusWidgetSource's pin
+];
