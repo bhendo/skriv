@@ -1,5 +1,11 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { renderTablePreview, parseAlignments, tableSourceOffset } from "../../live-preview/tables";
+import {
+  renderTablePreview,
+  parseAlignments,
+  tableSourceOffset,
+  estimateTableHeight,
+  DEFAULT_TABLE_LAYOUT,
+} from "../../live-preview/tables";
 
 describe("parseAlignments", () => {
   it("maps delimiter cells to alignments", () => {
@@ -117,5 +123,55 @@ describe("tableSourceOffset", () => {
     const dom = renderTablePreview(source);
     stubCaret("caretPositionFromPoint", null);
     expect(tableSourceOffset(dom, clickOn(dom))).toBe(0);
+  });
+});
+
+describe("estimateTableHeight", () => {
+  const layout = DEFAULT_TABLE_LAYOUT;
+  const table = (cells: string[]) =>
+    `| ID | Detail |\n| --- | --- |\n${cells.map((c, i) => `| R${i} | ${c} |`).join("\n")}`;
+  const words = (n: number) => Array.from({ length: n }, (_, k) => `w${k}`).join(" ");
+
+  it("estimates an unwrapped table as its padding plus one line per row", () => {
+    // 0.8em root padding twice, outer border, then per row: 8px cell
+    // padding twice, a border, and one 27.2px line.
+    expect(estimateTableHeight("| A | B |\n| --- | --- |\n| a | b |", layout)).toBe(
+      Math.round(1.6 * 16 + 1 + 2 * (16 + 1 + 27.2))
+    );
+  });
+
+  it("adds a line per wrap of the widest cell in a row", () => {
+    const short = estimateTableHeight(table(["short"]), layout);
+    const long = estimateTableHeight(table([`\`${words(200)}\``]), layout);
+    expect(long - short).toBeGreaterThanOrEqual(5 * layout.lineHeight);
+  });
+
+  it("wraps more in a narrower content column", () => {
+    const source = table([words(150)]);
+    expect(estimateTableHeight(source, { ...layout, width: 600 })).toBeGreaterThan(
+      estimateTableHeight(source, { ...layout, width: 1200 })
+    );
+  });
+
+  it("measures rendered text only: syntax marks and link URLs take no width", () => {
+    const plain = estimateTableHeight(table([words(120)]), layout);
+    expect(estimateTableHeight(table([`**${words(120)}**`]), layout)).toBe(plain);
+    expect(
+      estimateTableHeight(
+        table([`[${words(120)}](https://example.test/${"x".repeat(400)})`]),
+        layout
+      )
+    ).toBe(plain);
+  });
+
+  it("gives a column of cells that render no text one line", () => {
+    // An empty-text link renders nothing, so the column's content width is 0.
+    expect(estimateTableHeight(table(["[](https://example.test)"]), layout)).toBe(
+      estimateTableHeight(table(["x"]), layout)
+    );
+  });
+
+  it("falls back to one line per source line when the source is not a table", () => {
+    expect(estimateTableHeight("not\na table", layout)).toBeCloseTo(1.6 * 16 + 2 * 27.2, 0);
   });
 });

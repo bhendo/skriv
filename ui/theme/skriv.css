@@ -162,6 +162,8 @@ body,
   margin: 0;
 }
 
+/* Box sizes here are mirrored by estimateTableHeight's constants in
+   ui/live-preview/tables.ts (#104); keep them in sync. */
 .live-preview-editor .cm-table-preview th,
 .live-preview-editor .cm-table-preview td {
   border: 1px solid var(--skriv-color-outline, #ddd);

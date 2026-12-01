@@ -41,6 +41,7 @@ import {
   livePreviewFormattingKeymap,
   listIndentKeymap,
   pointerAnchorExtension,
+  seedTableLayout,
 } from "../live-preview";
 import { useShellDocSync } from "../hooks/useShellDocSync";
 import { markdownSyntaxExtensions } from "../markdown/parser";
@@ -152,6 +153,9 @@ export const LivePreviewEditor = forwardRef<EditorHandle, LivePreviewEditorProps
     useEffect(() => {
       if (!containerRef.current) return;
 
+      // Table height estimates are read while the view is constructed,
+      // before it measures anything (#104).
+      seedTableLayout(containerRef.current);
       const view = new EditorView({
         state: createState(defaultValue, restorePosition?.selection),
         parent: containerRef.current,

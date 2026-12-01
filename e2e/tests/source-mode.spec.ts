@@ -163,8 +163,20 @@ test.describe("Position preserved across mode toggle (#65)", () => {
     }
     await loadApp({ openedFile: "/tmp/table.md", fileContent: doc });
 
-    // Cursor below the table so it folds in live preview.
-    await page.locator(".live-preview-editor .cm-line", { hasText: /^Paragraph 3 below/ }).click();
+    // Cursor just below the table so it folds in live preview. The rendered
+    // table is estimated at its full height (#104), so the paragraphs below
+    // it start outside CodeMirror's rendered range: scroll down in steps
+    // until the target is drawn.
+    const below = page.locator(".live-preview-editor .cm-line", { hasText: /^Paragraph 3 below/ });
+    await expect
+      .poll(async () => {
+        await page.locator(".live-preview-editor .cm-scroller").evaluate((el) => {
+          el.scrollTop += 300;
+        });
+        return below.count();
+      })
+      .toBeGreaterThan(0);
+    await below.click();
     await page.keyboard.press("End");
 
     await page.keyboard.press(`${MOD}+m`);
