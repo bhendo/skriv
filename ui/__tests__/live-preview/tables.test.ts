@@ -57,6 +57,56 @@ describe("renderTablePreview", () => {
     expect(ths[4].querySelector("a")).toBeNull();
   });
 
+  // Each row's cell texts, header first.
+  const cellTexts = (dom: HTMLElement) =>
+    [...dom.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => c.textContent));
+
+  it("keeps an empty cell in its column instead of shifting later cells left", () => {
+    const dom = renderTablePreview("| a | b | c |\n| --- | --- | --- |\n| x |  | z |");
+    expect(cellTexts(dom)).toEqual([
+      ["a", "b", "c"],
+      ["x", "", "z"],
+    ]);
+  });
+
+  it("keeps an empty header cell in its column", () => {
+    const dom = renderTablePreview("|  | b |\n| --- | --- |\n| 1 | 2 |");
+    expect(cellTexts(dom)).toEqual([
+      ["", "b"],
+      ["1", "2"],
+    ]);
+    expect(dom.querySelectorAll("th")).toHaveLength(2);
+  });
+
+  it("finds empty cells in rows without outer pipes", () => {
+    const dom = renderTablePreview("a | b | c\n--- | --- | ---\nx | | z");
+    expect(cellTexts(dom)).toEqual([
+      ["a", "b", "c"],
+      ["x", "", "z"],
+    ]);
+  });
+
+  it("keeps a trailing empty cell and escaped pipes inside a cell", () => {
+    const dom = renderTablePreview("| a | b |\n| --- | --- |\n| x \\| y |  |");
+    expect(cellTexts(dom)[1]).toEqual([expect.stringMatching(/^x .*\| y$/), ""]);
+  });
+
+  it("pads short rows and drops excess cells to the header's width (GFM)", () => {
+    const dom = renderTablePreview("| a | b |\n| --- | --- |\n| x |\n| 1 | 2 | 3 |");
+    expect(cellTexts(dom)).toEqual([
+      ["a", "b"],
+      ["x", ""],
+      ["1", "2"],
+    ]);
+  });
+
+  it("aligns the cell after an empty one by its own column", () => {
+    const dom = renderTablePreview("| a | b |\n| --- | ---: |\n|  | 2 |");
+    const tds = dom.querySelectorAll("td");
+    expect(tds[1].textContent).toBe("2");
+    expect(tds[1].style.textAlign).toBe("right");
+  });
+
   it("falls back to raw text when the source is not a table", () => {
     const dom = renderTablePreview("just a paragraph");
     expect(dom.querySelector("table")).toBeNull();
@@ -117,6 +167,15 @@ describe("tableSourceOffset", () => {
     expect(tableSourceOffset(dom, clickOn(dom.querySelectorAll("td")[0]))).toBe(
       source.indexOf("Bob")
     );
+  });
+
+  it("maps a click on an empty cell inside that cell's own pipes", () => {
+    const src = "| a | b | c |\n| --- | --- | --- |\n| x |  | z |";
+    const dom = renderTablePreview(src);
+    const empty = dom.querySelectorAll("td")[1];
+    stubCaret("caretPositionFromPoint", { offsetNode: empty, offset: 0 });
+    // Between the cell's two spaces.
+    expect(tableSourceOffset(dom, clickOn(empty))).toBe(src.lastIndexOf("|  |") + 2);
   });
 
   it("falls back to the table start outside any cell", () => {
