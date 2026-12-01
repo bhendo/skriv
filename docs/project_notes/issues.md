@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #113: Stable Rust, working CI build caches, lean release builds
+
+- **Status**: Completed on branch `chore/113-stable-rust-ci-caches` (PR pending review)
+- **Description**: First item of the #112 cleanup audit. Back to stable Rust (`.mise.toml`, CI) by dropping `[unstable] build-dir-new-layout`; the shared `build-dir` stays (ADR-006). CI overrides `CARGO_BUILD_BUILD_DIR` to `src-tauri/target` so rust-cache caches compiled deps, runs on pushes to `main` and saves caches only there so PRs start warm, cancels superseded PR runs, and drops the unused `sccache-action`. Removed the mobile-scaffold `crate-type` (every build wrote a 235 MB static library) and `cfg_attr(mobile)`; added a release profile (`lto`, `codegen-units = 1`, `opt-level = "s"`, `strip`). Fixed doc drift in CLAUDE.md, README, key_facts (recents), and the Cargo description.
+- **URL**: https://github.com/bhendo/skriv/issues/113
+- **Notes**: Release binary 13,917,536 → 6,645,184 bytes (−52%); a cold `tauri build` spends ~2 min in cargo with LTO. The CI cache win only shows after merge: the first push run on `main` saves the cache that later PRs restore. Locally, `~/.cargo/build/skriv` still holds artifacts from past nightlies; `cargo clean` in `src-tauri/` reclaims them (the next build recompiles once).
+
 ### 2026-12-01 - #110: Table preview renders autolinks and bare URLs as nothing
 
 - **Status**: Completed on branch `bug/110-table-cell-urls` (PR pending review)
