@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-01 - #106: Table preview shifts cells left past an empty cell
+
+- **Status**: Completed on branch `bug/106-table-empty-cells` (PR pending review)
+- **Description**: Table preview cells now come from the segments between each row's pipes (`rowCells`) instead of lezer's `TableCell` nodes, which skip empty cells, and body rows are padded/truncated to the header's width per GFM. Empty cells are clickable to their own source position. Unit tests cover empty body/header cells, rows without outer pipes, trailing empty cells with escaped pipes, short/long rows, alignment after an empty cell, and empty-cell click mapping (7 fail on the old code).
+- **URL**: https://github.com/bhendo/skriv/issues/106
+- **Notes**: Found while testing: backslash escapes in preview cells render literally (`x \| y` shows the backslash, also inside code spans; GFM shows `x | y`), which affects real reports with escaped pipes in code. Not fixed here.
+
 ### 2026-12-01 - #104: Unrendered tables are estimated at one line, so the scrollbar jumps
 
 - **Status**: Completed on branch `bug/104-table-height-estimates` (PR pending review)
