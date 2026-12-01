@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-01 - CI red on every PR after Node 26 LTS and Ubuntu 26.04 runners (#102)
+
+- **Issue**: Every pull request failed Test UI and Test E2E regardless of its change (first seen on #101). Test UI: 13 `localStorage` tests (`useAutoSave`, `autoSavePref`) threw `TypeError: Cannot read properties of undefined (reading 'clear')`, with `ExperimentalWarning: localStorage is not available because --localstorage-file was not provided`. Test E2E: `Playwright does not support chromium on ubuntu26.04-x64` at browser install
+- **Root Cause**: CI (`node-version: lts/*`, `runs-on: ubuntu-latest`) and `.mise.toml` (`node = "lts"`) float, and both moved after the last green run: LTS became Node 26, whose built-in `localStorage` global is undefined without `--localstorage-file` and shadowed jsdom's under Vitest 4.1.2 / jsdom 29; `ubuntu-latest` became 26.04, which Playwright 1.58.2's browser registry doesn't know
+- **Solution**: Bumped the test toolchain: `vitest` 5.1.2, `jsdom` 31.0.1, `@playwright/test` 1.65.1 (registry includes `ubuntu26.04-x64`). No environment overrides
+- **Prevention**: When CI goes red on unrelated changes, check toolchain drift first (Node LTS rollover each October, `ubuntu-latest` image moves). Prefer bumping test deps over `NODE_OPTIONS` flags or pinning old runtimes. Locally, `make test-e2e` needs `pnpm exec playwright install chromium` after any Playwright bump
+
 ### 2026-08-13 - Flaky Test UI: list-indent command saw an empty syntax tree on a cold CI runner (#92)
 
 - **Issue**: `list-indent.test.ts › nests a middle item under its previous sibling` failed on CI (run 31722605090, PR #91 — a branch touching nothing list-related) with `indentListItem` returning false; same test green locally every run and on CI that morning. Only the file's FIRST test failed.
