@@ -30,10 +30,9 @@ import {
   completionKeymap,
 } from "@codemirror/autocomplete";
 import { highlightSelectionMatches } from "@codemirror/search";
-import { markdown } from "@codemirror/lang-markdown";
-import { languages } from "@codemirror/language-data";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { useShellDocSync } from "../hooks/useShellDocSync";
+import { sourceMarkdown } from "../markdown/language";
 import { appDefaultKeymap } from "../utils/editorKeymap";
 import { holdScrollAnchor } from "../utils/editorPosition";
 import type { EditorPosition } from "../utils/editorPosition";
@@ -101,7 +100,7 @@ export const SourceEditor = forwardRef<EditorHandle, SourceEditorProps>(
             ]),
             EditorView.lineWrapping,
             marginClickExtension,
-            markdown({ codeLanguages: languages }),
+            sourceMarkdown,
             oneDark,
             EditorView.updateListener.of((update) => {
               if (update.docChanged) {

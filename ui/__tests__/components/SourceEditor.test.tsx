@@ -39,12 +39,8 @@ vi.mock("@codemirror/state", () => ({
   },
 }));
 
-vi.mock("@codemirror/lang-markdown", () => ({
-  markdown: vi.fn(() => ({})),
-}));
-
-vi.mock("@codemirror/language-data", () => ({
-  languages: [],
+vi.mock("../../markdown/language", () => ({
+  sourceMarkdown: {},
 }));
 
 vi.mock("@codemirror/language", () => ({
