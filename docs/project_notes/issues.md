@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-02 - #116: Source mode highlights markdown without GFM
+
+- **Status**: Completed on branch `bug/116-source-mode-gfm` (PR pending review)
+- **Description**: Source mode built its language with `markdown({ codeLanguages: languages })`, which falls back to plain CommonMark: no table or strikethrough nodes, and YAML frontmatter parsed as a horizontal rule plus a setext heading. Both editors' languages now live in `ui/markdown/language.ts` on the same grammar (GFM + ProseMark's syntax extensions): `livePreviewMarkdown` uses `markdownSyntaxExtensions` unchanged; `sourceMarkdown` leaves out `additionalMarkdownSyntaxTags`. Unit tests parse through both languages (GFM nodes, `Frontmatter`) and highlight through oneDark; the GFM/frontmatter tests fail with the old source-mode config.
+- **URL**: https://github.com/bhendo/skriv/issues/116
+- **Notes**: Sharing ProseMark's whole bundle first regressed source-mode colors: `additionalMarkdownSyntaxTags` defines no nodes but retags `HeaderMark`, `ListMark`, `URL` and `FencedCode` with parentless ProseMark tags, so oneDark stopped coloring `#`, list markers and URLs. Leaving it out of source mode keeps node names identical (parse parity holds). Added `@lezer/highlight` as a devDependency for the highlight test: a stale non-pnpm copy in `node_modules/@lezer/` (with other March leftovers: cpp, css, go, ...) resolved to a different module instance than the parser's, and CI's strict pnpm install couldn't resolve the undeclared import at all. Component tests now mock `../../markdown/language` instead of its internals; `list-indent.test` uses `livePreviewMarkdown`. Rest of the editor-setup duplication stays with #120.
+
 ### 2026-12-02 - #115: Cmd+F with a new selection leaves the old query in the search input
 
 - **Status**: Completed on branch `bug/115-search-stale-query` (PR pending review)
