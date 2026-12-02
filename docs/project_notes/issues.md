@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-02 - #115: Cmd+F with a new selection leaves the old query in the search input
+
+- **Status**: Completed on branch `bug/115-search-stale-query` (PR pending review)
+- **Description**: `SearchBar` seeded its own `query` state from `initialQuery` once, on mount, and the bar stays mounted while the editor takes focus, so a re-open with a new selection updated CodeMirror's query and the count but not the input. `useSearch` now owns the query and `SearchBar` is a controlled input: a selection replaces the query on every open, an open without one keeps it (and re-selects it for typing over), and a close clears it. `initialQuery` is gone. New e2e case (fails on the old code with the input still showing "hello") and a unit test for a re-render with a new query.
+- **URL**: https://github.com/bhendo/skriv/issues/115
+- **Notes**: Typing into the find field already re-rendered App via `setSearchInfo`, so lifting the query costs no extra renders. The review found a second, older gap: CodeMirror's search state is lost when Cmd+M rebuilds the view or a file reloads, so the bar keeps its text with no highlights and find-next opens CodeMirror's own panel. A `useSearch` effect keyed on `sourceMode`/`docVersion` can't fix it: React StrictMode (dev, e2e) remounts the new editor after the parent effect has re-applied the query, and instrumenting the highlight plugin showed it constructed a second time on a fresh view. Filed as #124 (editors should notify `useSearch` when a view's state starts over; fits #120).
+
 ### 2026-12-02 - #114: Second launch resolves relative command-line paths against the running app's directory
 
 - **Status**: Completed on branch `bug/114-cli-relative-paths` (PR pending review)
