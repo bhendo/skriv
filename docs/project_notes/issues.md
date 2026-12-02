@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-02 - #117: Remove dead code across backend, editor, and styles
+
+- **Status**: Completed on branch `chore/117-remove-dead-code` (PR pending review)
+- **Description**: Removed code nothing calls, found by grepping for callers. Backend: `get_file_info`, `unwatch_file`, `ValidatedPath::parent_dir`; `WindowState` keeps only the watcher (dropping it stops the watch and ends the debounce thread), starts the debounce thread after the watch is live, and emits `file-changed` without a payload; derived `Default`s; window and dialog capabilities narrowed to what JS uses. Frontend: the Milkdown-era mermaid surface API (`svgContainer`, `hide`/`show`, `closeOverlay`, `OverlayHandle.getTransform`), `clipboardLinkKeyBinding`, unused barrel re-exports and type exports, source mode's fallback highlighter, `EditorHandle.getMarkdown`. Styles: ~50 unreachable `var()` fallbacks, duplicate toolbar and table-code rules, `transform-origin` that panzoom sets inline. Two dark-mode color bugs fixed: `.mermaid-error` hard-coded `#c0392b` (light-mode red), and the active search case toggle hard-coded white text on the light dark-mode primary (about 1.7:1 contrast). A Vitest guard (`ui/__tests__/theme/palette.test.ts`) now fails on any literal color in `skriv.css` outside the oneDark `--pm-syntax-*` palette and black scrims. The e2e fixture now fails a test on any unhandled Tauri mock command instead of logging a warning nobody reads.
+- **URL**: https://github.com/bhendo/skriv/issues/117
+- **Notes**: The e2e mock was pruned from data, not guesses: a temporary hook logged every invoked command across the suite (14 distinct). Checking #112's open link-click question found that links don't open at all (`window.open` is dropped without an `on_new_window` handler; the opener plugin's script only catches `<a>` clicks), filed as #127, so the opener plugin and its mock's `open_url` stay. Review items that aren't dead code went to #120 (banner styles, `focus_window_for_path` duplication, replacing `EditorHandle` with an App-owned view ref) and #121 (mock enforcing capabilities, then narrowing `core:default`).
+
 ### 2026-12-02 - #116: Source mode highlights markdown without GFM
 
 - **Status**: Completed on branch `bug/116-source-mode-gfm` (PR pending review)
