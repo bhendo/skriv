@@ -7,7 +7,6 @@ import type { EditorHandle } from "../../types/editor";
 // Mock CodeMirror modules since jsdom doesn't support them
 vi.mock("@codemirror/view", () => {
   class MockEditorView {
-    state = { doc: { toString: () => "mock markdown" } };
     destroy = vi.fn();
     dispatch = vi.fn();
     setState = vi.fn();
@@ -34,7 +33,7 @@ vi.mock("@codemirror/view", () => {
 
 vi.mock("@codemirror/state", () => ({
   EditorState: {
-    create: vi.fn(() => ({ doc: { toString: () => "mock markdown" } })),
+    create: vi.fn(() => ({})),
     allowMultipleSelections: { of: vi.fn(() => ({})) },
   },
 }));
@@ -44,8 +43,6 @@ vi.mock("../../markdown/language", () => ({
 }));
 
 vi.mock("@codemirror/language", () => ({
-  syntaxHighlighting: vi.fn(() => ({})),
-  defaultHighlightStyle: {},
   foldGutter: vi.fn(() => ({})),
   indentOnInput: vi.fn(() => ({})),
   bracketMatching: vi.fn(() => ({})),
@@ -82,18 +79,10 @@ describe("SourceEditor", () => {
     expect(container.querySelector(".source-editor")).not.toBeNull();
   });
 
-  it("exposes getMarkdown via ref", () => {
+  it("getCodeMirrorView returns the CodeMirror view", () => {
     const ref = createRef<EditorHandle>();
     render(<SourceEditor ref={ref} defaultValue="# Hello" docVersion={1} onChange={vi.fn()} />);
-    expect(ref.current).not.toBeNull();
-    expect(typeof ref.current!.getMarkdown).toBe("function");
-  });
-
-  it("getMarkdown returns editor content", () => {
-    const ref = createRef<EditorHandle>();
-    render(<SourceEditor ref={ref} defaultValue="# Hello" docVersion={1} onChange={vi.fn()} />);
-    const result = ref.current!.getMarkdown();
-    expect(result).toBe("mock markdown");
+    expect(ref.current!.getCodeMirrorView()).not.toBeNull();
   });
 
   it("resets the buffer when docVersion changes (reload while source mode stays active)", () => {

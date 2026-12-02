@@ -67,7 +67,6 @@ export interface OverlayHandle {
   close: () => void;
   /** Close overlay WITHOUT firing onClose (content-change close). */
   closeWithoutCallback: () => void;
-  getTransform: () => Transform;
 }
 
 const PANZOOM_OPTS = { maxZoom: 5, minZoom: 0.2, smoothScroll: false };
@@ -116,7 +115,6 @@ export function openOverlay(options: OverlayOptions): OverlayHandle {
 
   const wrapper = document.createElement("div");
   wrapper.className = "mermaid-overlay-wrapper";
-  wrapper.style.transformOrigin = "0 0";
   wrapper.innerHTML = options.svgHtml;
   content.appendChild(wrapper);
 
@@ -175,19 +173,10 @@ export function openOverlay(options: OverlayOptions): OverlayHandle {
     activeOverlay = null;
   }
 
-  function getTransform(): Transform {
-    if (pzInstance) return pzInstance.getTransform();
-    return options.initialTransform;
-  }
-
   function close(): void {
-    const finalTransform = getTransform();
+    const finalTransform = pzInstance?.getTransform() ?? options.initialTransform;
     const currentDims = { width: content.clientWidth, height: content.clientHeight };
     options.onClose?.(finalTransform, currentDims);
-    teardown();
-  }
-
-  function closeWithoutCallback(): void {
     teardown();
   }
 
@@ -234,7 +223,7 @@ export function openOverlay(options: OverlayOptions): OverlayHandle {
   overlay.setAttribute("tabindex", "-1");
   overlay.focus();
 
-  const handle: OverlayHandle = { close, closeWithoutCallback, getTransform };
+  const handle: OverlayHandle = { close, closeWithoutCallback: teardown };
   activeOverlay = handle;
   return handle;
 }

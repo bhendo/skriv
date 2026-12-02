@@ -14,14 +14,7 @@ import {
 } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import type { EditorSelection } from "@codemirror/state";
-import {
-  foldGutter,
-  indentOnInput,
-  syntaxHighlighting,
-  defaultHighlightStyle,
-  bracketMatching,
-  foldKeymap,
-} from "@codemirror/language";
+import { foldGutter, indentOnInput, bracketMatching, foldKeymap } from "@codemirror/language";
 import { history, historyKeymap } from "@codemirror/commands";
 import {
   closeBrackets,
@@ -59,7 +52,6 @@ export const SourceEditor = forwardRef<EditorHandle, SourceEditorProps>(
     useImperativeHandle(
       ref,
       () => ({
-        getMarkdown: () => viewRef.current?.state.doc.toString(),
         getCodeMirrorView: () => viewRef.current,
       }),
       []
@@ -80,7 +72,6 @@ export const SourceEditor = forwardRef<EditorHandle, SourceEditorProps>(
             dropCursor(),
             EditorState.allowMultipleSelections.of(true),
             indentOnInput(),
-            syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
             bracketMatching(),
             closeBrackets(),
             autocompletion(),

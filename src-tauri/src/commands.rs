@@ -93,41 +93,6 @@ pub fn write_new_file(
 }
 
 #[tauri::command]
-pub fn get_file_info(path: String) -> Result<FileInfo, String> {
-    let validated = ValidatedPath::new(&path)?;
-    let metadata = std::fs::metadata(validated.as_path())
-        .map_err(|e| file_error("get info for", &validated, e))?;
-    let name = validated
-        .as_path()
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let dir = validated
-        .parent_dir()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let modified = metadata
-        .modified()
-        .map_err(|e| e.to_string())?
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_secs();
-
-    Ok(FileInfo {
-        name,
-        dir,
-        modified,
-    })
-}
-
-#[derive(serde::Serialize)]
-pub struct FileInfo {
-    pub name: String,
-    pub dir: String,
-    pub modified: u64,
-}
-
-#[tauri::command]
 pub fn get_opened_file(
     window: tauri::Window,
     manager: tauri::State<'_, crate::window_manager::WindowManager>,
@@ -170,10 +135,11 @@ pub struct DirEntryInfo {
 pub async fn list_markdown_files(path: String) -> Result<Vec<DirEntryInfo>, String> {
     let validated = ValidatedPath::new(&path)?;
     let dir = validated
-        .parent_dir()
+        .as_path()
+        .parent()
         .ok_or("File has no parent directory")?;
 
-    let entries = std::fs::read_dir(&dir)
+    let entries = std::fs::read_dir(dir)
         .map_err(|e| format!("Failed to read directory '{}': {}", dir.display(), e))?;
 
     let mut files: Vec<DirEntryInfo> = entries
@@ -205,16 +171,6 @@ pub async fn get_recent_files(
     store: tauri::State<'_, crate::recents::RecentsStore>,
 ) -> Result<Vec<String>, String> {
     Ok(store.list())
-}
-
-#[tauri::command]
-pub fn unwatch_file(
-    window: tauri::Window,
-    manager: tauri::State<'_, crate::window_manager::WindowManager>,
-) -> Result<(), String> {
-    manager
-        .with_state_mut(window.label(), |state| state.unwatch())
-        .unwrap_or(Ok(()))
 }
 
 #[tauri::command]
@@ -254,12 +210,8 @@ pub async fn close_window(
     window: tauri::Window,
     manager: tauri::State<'_, crate::window_manager::WindowManager>,
 ) -> Result<(), String> {
-    let label = window.label().to_string();
-
-    manager.with_state_mut(&label, |state| {
-        let _ = state.unwatch();
-    });
-    manager.remove(&label);
+    // Dropping the window's state stops its file watcher.
+    manager.remove(window.label());
 
     window
         .destroy()
@@ -330,17 +282,6 @@ mod tests {
         let result = write_validated(&validated, "# New file");
         assert!(result.is_ok());
         assert_eq!(fs::read_to_string(&file_path).unwrap(), "# New file");
-    }
-
-    #[test]
-    fn test_get_file_info() {
-        let dir = tempfile::tempdir().unwrap();
-        let file_path = dir.path().join("info.md");
-        fs::write(&file_path, "content").unwrap();
-        let result = get_file_info(file_path.to_string_lossy().to_string());
-        let info = result.unwrap();
-        assert_eq!(info.name, "info.md");
-        assert!(info.modified > 0);
     }
 
     fn list_markdown_files_blocking(path: String) -> Result<Vec<DirEntryInfo>, String> {

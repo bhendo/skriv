@@ -1,6 +1,6 @@
 import { message } from "@tauri-apps/plugin-dialog";
 
-export type UnsavedChoice = "save" | "dont-save" | "cancel";
+type UnsavedChoice = "save" | "dont-save" | "cancel";
 
 const SAVE = "Save";
 const DONT_SAVE = "Don't Save";

@@ -72,7 +72,6 @@ export const LivePreviewEditor = forwardRef<EditorHandle, LivePreviewEditorProps
     useImperativeHandle(
       ref,
       () => ({
-        getMarkdown: () => viewRef.current?.state.doc.toString(),
         getCodeMirrorView: () => viewRef.current,
       }),
       []

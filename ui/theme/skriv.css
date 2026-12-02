@@ -33,8 +33,8 @@ body,
   padding: 0;
   height: 100%;
   font-family: var(--skriv-font-sans);
-  background: var(--skriv-color-background, #ffffff);
-  color: var(--skriv-color-on-background, #333);
+  background: var(--skriv-color-background);
+  color: var(--skriv-color-on-background);
 }
 
 /* Full-bleed scroll region (#90): the wrapper spans the pane so .cm-scroller
@@ -166,29 +166,25 @@ body,
    ui/live-preview/tables.ts (#104); keep them in sync. */
 .live-preview-editor .cm-table-preview th,
 .live-preview-editor .cm-table-preview td {
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  border: 1px solid var(--skriv-color-outline);
   padding: 8px 12px;
   text-align: left;
   overflow-wrap: break-word;
   word-break: break-word;
 }
 
-.live-preview-editor .cm-table-preview th code,
-.live-preview-editor .cm-table-preview td code {
-  word-break: break-all;
-}
-
 .live-preview-editor .cm-table-preview th {
-  background: var(--skriv-color-surface-low, #f5f5f5);
+  background: var(--skriv-color-surface-low);
   font-weight: 600;
 }
 
 .live-preview-editor .cm-table-preview code {
-  background: var(--skriv-color-inline-area, #f5f5f5);
+  background: var(--skriv-color-inline-area);
   border-radius: 3px;
   padding: 0.15em 0.4em;
   font-size: var(--skriv-code-font-size);
   font-family: var(--skriv-font-mono);
+  word-break: break-all;
 }
 
 .live-preview-editor .cm-table-link {
@@ -206,18 +202,14 @@ body,
   overflow: hidden;
   cursor: grab;
   min-height: 60px;
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  border: 1px solid var(--skriv-color-outline);
   border-radius: 6px;
-  background: var(--skriv-color-background, #ffffff);
+  background: var(--skriv-color-background);
   position: relative;
 }
 
 .live-preview-editor .mermaid-svg-container:active {
   cursor: grabbing;
-}
-
-.live-preview-editor .mermaid-svg-wrapper {
-  transform-origin: 0 0;
 }
 
 /* Pan/zoom transforms are visual only: in flow, the wrapper keeps the SVG's
@@ -246,12 +238,12 @@ body,
 }
 
 .live-preview-editor .mermaid-placeholder {
-  color: var(--skriv-color-on-surface-variant, #999);
+  color: var(--skriv-color-on-surface-variant);
   font-style: italic;
 }
 
 .live-preview-editor .mermaid-error {
-  color: #c0392b;
+  color: var(--skriv-color-error);
   font-family: var(--skriv-font-mono);
   font-size: 0.85em;
   white-space: pre-wrap;
@@ -278,40 +270,12 @@ body,
 .mermaid-overlay {
   width: 95vw;
   height: 95vh;
-  background: var(--skriv-color-background, #ffffff);
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  background: var(--skriv-color-background);
+  border: 1px solid var(--skriv-color-outline);
   border-radius: 8px;
   position: relative;
   overflow: hidden;
   outline: none;
-}
-
-.mermaid-overlay-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-  z-index: 1;
-}
-
-.mermaid-overlay-toolbar button {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 6px;
-  background: var(--skriv-color-surface, rgba(0, 0, 0, 0.05));
-  color: var(--skriv-color-on-surface, #333);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  transition: background 150ms ease;
-}
-
-.mermaid-overlay-toolbar button:hover {
-  background: var(--skriv-color-surface-variant, rgba(0, 0, 0, 0.1));
 }
 
 .mermaid-overlay-content {
@@ -325,11 +289,9 @@ body,
   cursor: grabbing;
 }
 
-.mermaid-overlay-wrapper {
-  transform-origin: 0 0;
-}
-
-/* Inline diagram toolbar (zoom controls + expand) */
+/* Diagram toolbars: inline (zoom controls + expand, shown on hover) and
+   in the expand overlay */
+.mermaid-overlay-toolbar,
 .mermaid-inline-toolbar {
   position: absolute;
   top: 8px;
@@ -337,6 +299,30 @@ body,
   display: flex;
   gap: 4px;
   z-index: 1;
+}
+
+.mermaid-overlay-toolbar button,
+.mermaid-inline-toolbar button {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: var(--skriv-color-surface);
+  color: var(--skriv-color-on-surface);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  transition: background 150ms ease;
+}
+
+.mermaid-overlay-toolbar button:hover,
+.mermaid-inline-toolbar button:hover {
+  background: var(--skriv-color-surface-variant);
+}
+
+.mermaid-inline-toolbar {
   opacity: 0;
   transition: opacity 150ms ease;
 }
@@ -348,20 +334,7 @@ body,
 .mermaid-inline-toolbar button {
   width: 28px;
   height: 28px;
-  border: none;
-  border-radius: 6px;
-  background: var(--skriv-color-surface, rgba(0, 0, 0, 0.05));
-  color: var(--skriv-color-on-surface, #333);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   font-size: 14px;
-  transition: background 150ms ease;
-}
-
-.mermaid-inline-toolbar button:hover {
-  background: var(--skriv-color-surface-variant, rgba(0, 0, 0, 0.1));
 }
 
 /* Search bar */
@@ -372,8 +345,8 @@ body,
   display: flex;
   align-items: stretch;
   gap: 4px;
-  background: var(--skriv-color-surface, #fff);
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  background: var(--skriv-color-surface);
+  border: 1px solid var(--skriv-color-outline);
   border-radius: 6px;
   padding: 4px 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
@@ -394,23 +367,23 @@ body,
 }
 
 .search-input {
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  border: 1px solid var(--skriv-color-outline);
   border-radius: 4px;
   padding: 4px 8px;
   font-size: 13px;
   font-family: var(--skriv-font-sans);
-  background: var(--skriv-color-background, #fff);
-  color: var(--skriv-color-on-background, #333);
+  background: var(--skriv-color-background);
+  color: var(--skriv-color-on-background);
   outline: none;
   width: 200px;
 }
 
 .search-input:focus {
-  border-color: var(--skriv-color-primary, #4183c4);
+  border-color: var(--skriv-color-primary);
 }
 
 .search-count {
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
   font-size: 12px;
   min-width: 50px;
   text-align: center;
@@ -422,7 +395,7 @@ body,
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
   cursor: pointer;
   padding: 2px 6px;
   font-size: 12px;
@@ -433,12 +406,12 @@ body,
 }
 
 .icon-btn:hover {
-  background: var(--skriv-color-surface-low, #f5f5f5);
+  background: var(--skriv-color-surface-low);
 }
 
 .search-case-toggle.active {
-  background: var(--skriv-color-primary, #4183c4);
-  color: #fff;
+  background: var(--skriv-color-primary);
+  color: var(--skriv-color-background);
 }
 
 /* Chevron spans both rows via the bar's align-items: stretch */
@@ -447,12 +420,12 @@ body,
 }
 
 .skriv-search-match {
-  background: var(--skriv-color-search-match, rgba(255, 187, 0, 0.3));
+  background: var(--skriv-color-search-match);
   border-radius: 2px;
 }
 
 .skriv-search-match-active {
-  background: var(--skriv-color-search-match-active, rgba(255, 132, 0, 0.5));
+  background: var(--skriv-color-search-match-active);
 }
 
 /* Mirror @codemirror/search's rule: no selection-match tint inside a search match */
@@ -472,9 +445,9 @@ body,
 }
 
 .cheatsheet {
-  background: var(--skriv-color-surface, #fff);
-  color: var(--skriv-color-on-surface, #333);
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  background: var(--skriv-color-surface);
+  color: var(--skriv-color-on-surface);
+  border: 1px solid var(--skriv-color-outline);
   border-radius: 8px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
   padding: 16px 24px 20px;
@@ -509,7 +482,7 @@ body,
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
 }
 
 .cheatsheet-row {
@@ -526,8 +499,8 @@ body,
 }
 
 .cheatsheet kbd {
-  background: var(--skriv-color-surface-low, #f5f5f5);
-  border: 1px solid var(--skriv-color-outline, #ddd);
+  background: var(--skriv-color-surface-low);
+  border: 1px solid var(--skriv-color-outline);
   border-radius: 4px;
   padding: 1px 6px;
   font-family: var(--skriv-font-mono);
@@ -542,8 +515,8 @@ body,
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: var(--skriv-color-surface, #fff);
-  border-right: 1px solid var(--skriv-color-outline, #ddd);
+  background: var(--skriv-color-surface);
+  border-right: 1px solid var(--skriv-color-outline);
   font-family: var(--skriv-font-sans);
   font-size: 13px;
   /* Top padding clears the floating .sidebar-toggle button */
@@ -558,7 +531,7 @@ body,
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
   cursor: pointer;
   padding: 4px;
   display: flex;
@@ -567,8 +540,8 @@ body,
 }
 
 .sidebar-toggle:hover {
-  background: var(--skriv-color-surface-low, #f5f5f5);
-  color: var(--skriv-color-on-surface, #333);
+  background: var(--skriv-color-surface-low);
+  color: var(--skriv-color-on-surface);
 }
 
 .sidebar-tabs {
@@ -582,7 +555,7 @@ body,
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
   cursor: pointer;
   padding: 4px 8px;
   font-family: var(--skriv-font-sans);
@@ -593,13 +566,13 @@ body,
 }
 
 .sidebar-tab:hover {
-  background: var(--skriv-color-surface-low, #f5f5f5);
-  color: var(--skriv-color-on-surface, #333);
+  background: var(--skriv-color-surface-low);
+  color: var(--skriv-color-on-surface);
 }
 
 .sidebar-tab.active {
-  background: var(--skriv-color-surface-low, #f5f5f5);
-  color: var(--skriv-color-primary, #4183c4);
+  background: var(--skriv-color-surface-low);
+  color: var(--skriv-color-primary);
 }
 
 .sidebar-section {
@@ -616,7 +589,7 @@ body,
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -626,7 +599,7 @@ body,
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--skriv-color-on-surface, #333);
+  color: var(--skriv-color-on-surface);
   cursor: pointer;
   padding: 4px 8px;
   font-size: 13px;
@@ -639,17 +612,17 @@ body,
 }
 
 .sidebar-item:hover {
-  background: var(--skriv-color-surface-low, #f5f5f5);
+  background: var(--skriv-color-surface-low);
 }
 
 .sidebar-item.active {
-  background: var(--skriv-color-surface-low, #f5f5f5);
-  color: var(--skriv-color-primary, #4183c4);
+  background: var(--skriv-color-surface-low);
+  color: var(--skriv-color-primary);
   font-weight: 600;
 }
 
 .sidebar-empty {
   padding: 4px 8px;
-  color: var(--skriv-color-on-surface-variant, #666);
+  color: var(--skriv-color-on-surface-variant);
   font-style: italic;
 }

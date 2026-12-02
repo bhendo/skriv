@@ -20,15 +20,8 @@ import type { OverlayHandle, Transform } from "./overlay";
 export interface MermaidSurface {
   /** Root element (.mermaid-block) — append to the host editor. */
   dom: HTMLElement;
-  /** The diagram container; exposed for host hit-testing (e.g. wheel events). */
-  svgContainer: HTMLElement;
   /** Render a diagram source. Keeps the previous SVG when the source errors. */
   render(source: string): Promise<void>;
-  /** Hide the diagram (host is showing a source editor in its place). */
-  hide(): void;
-  show(): void;
-  /** Close the expand overlay without firing its restore callback. */
-  closeOverlay(): void;
   dispose(): void;
 }
 
@@ -282,7 +275,6 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
   }
 
   const rerender = () => {
-    if (svgContainer.style.display === "none") return; // host is editing
     const source = lastRenderedContent;
     lastRenderedContent = "";
     void render(source);
@@ -291,24 +283,7 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
 
   return {
     dom,
-    svgContainer,
     render,
-    hide() {
-      disposePanZoom();
-      svgContainer.style.display = "none";
-    },
-    show() {
-      svgContainer.style.display = "";
-      // hide() disposed panzoom; if the SVG is unchanged render() will
-      // skip, so reattach here.
-      if (!pzInstance && svgWrapper.querySelector("svg")) attachPanZoomWhenSized();
-    },
-    closeOverlay() {
-      if (overlayHandle) {
-        overlayHandle.closeWithoutCallback();
-        overlayHandle = null;
-      }
-    },
     dispose() {
       disposed = true;
       if (overlayHandle) {

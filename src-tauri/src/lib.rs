@@ -90,7 +90,7 @@ pub(crate) fn open_or_focus_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
 
 pub fn run() {
     tauri::Builder::default()
-        .manage(window_manager::WindowManager::new())
+        .manage(window_manager::WindowManager::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -101,9 +101,7 @@ pub fn run() {
             commands::open_document,
             commands::write_file,
             commands::write_new_file,
-            commands::get_file_info,
             commands::get_opened_file,
-            commands::unwatch_file,
             commands::create_window,
             commands::close_window,
             commands::focus_existing_window,

@@ -1,4 +1,3 @@
-import type { KeyBinding } from "@codemirror/view";
 import type { Command } from "@codemirror/view";
 import { readClipboardUrl } from "./clipboard";
 
@@ -31,10 +30,4 @@ export const insertLinkWithClipboard: Command = (view) => {
   });
 
   return true;
-};
-
-/** Bind ahead of ProseMark's formatting keymap so this Mod-k wins. */
-export const clipboardLinkKeyBinding: KeyBinding = {
-  key: "Mod-k",
-  run: insertLinkWithClipboard,
 };

@@ -7,7 +7,6 @@ import type { EditorHandle } from "../../types/editor";
 // Mock CodeMirror + ProseMark modules since jsdom doesn't support them
 vi.mock("@codemirror/view", () => {
   class MockEditorView {
-    state = { doc: { toString: () => "mock markdown" } };
     destroy = vi.fn();
     dispatch = vi.fn();
     setState = vi.fn();
@@ -28,7 +27,7 @@ vi.mock("@codemirror/view", () => {
 
 vi.mock("@codemirror/state", () => ({
   EditorState: {
-    create: vi.fn(() => ({ doc: { toString: () => "mock markdown" } })),
+    create: vi.fn(() => ({})),
   },
 }));
 
@@ -96,14 +95,6 @@ describe("LivePreviewEditor", () => {
       <LivePreviewEditor ref={ref} defaultValue="# Hello" docVersion={1} onChange={vi.fn()} />
     );
     expect(container.querySelector(".live-preview-editor")).not.toBeNull();
-  });
-
-  it("getMarkdown returns editor content", () => {
-    const ref = createRef<EditorHandle>();
-    render(
-      <LivePreviewEditor ref={ref} defaultValue="# Hello" docVersion={1} onChange={vi.fn()} />
-    );
-    expect(ref.current!.getMarkdown()).toBe("mock markdown");
   });
 
   it("getCodeMirrorView returns the CodeMirror view", () => {
