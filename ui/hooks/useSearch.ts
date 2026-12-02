@@ -16,7 +16,7 @@ interface UseSearchOptions {
   editorRef: React.RefObject<EditorHandle | null>;
 }
 
-export interface SearchInfo {
+interface SearchInfo {
   matchCount: number;
   activeIndex: number;
   caseSensitive: boolean;

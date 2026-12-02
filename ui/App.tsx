@@ -87,7 +87,7 @@ function App() {
 
   const handleSaveAs = useCallback(
     async (markdown?: string): Promise<boolean> => {
-      const md = markdown ?? editorRef.current?.getMarkdown();
+      const md = markdown ?? getView()?.state.doc.toString();
       if (md === undefined) return false;
 
       const selected = await save({
@@ -96,11 +96,11 @@ function App() {
       if (!selected) return false;
       return saveNewFile(selected, md);
     },
-    [saveNewFile]
+    [getView, saveNewFile]
   );
 
   const handleSave = useCallback(async (): Promise<boolean> => {
-    const markdown = editorRef.current?.getMarkdown();
+    const markdown = getView()?.state.doc.toString();
     if (markdown === undefined) {
       console.warn("Save skipped: editor not ready");
       return false;
@@ -111,7 +111,7 @@ function App() {
     }
 
     return saveFile(markdown);
-  }, [path, saveFile, handleSaveAs]);
+  }, [getView, path, saveFile, handleSaveAs]);
 
   const { notifyChange, shouldAutoSave } = useAutoSave({
     hasPath: path !== null,
@@ -281,7 +281,7 @@ function App() {
   }, [path, home, isModified]);
 
   useEffect(() => {
-    const unlisten = getCurrentWindow().listen<string>("file-changed", () => {
+    const unlisten = getCurrentWindow().listen("file-changed", () => {
       if (isModifiedRef.current) {
         setShowReloadBanner(true);
       } else {

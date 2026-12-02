@@ -62,11 +62,6 @@ impl ValidatedPath {
     pub fn to_string_lossy(&self) -> String {
         self.inner.to_string_lossy().to_string()
     }
-
-    /// Return the parent directory path (for asset protocol scoping).
-    pub fn parent_dir(&self) -> Option<PathBuf> {
-        self.inner.parent().map(|p| p.to_path_buf())
-    }
 }
 
 #[cfg(test)]

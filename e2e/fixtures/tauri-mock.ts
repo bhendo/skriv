@@ -26,8 +26,6 @@ export interface TauriMockConfig {
   fileContent?: string;
   /** Per-path open_document responses — takes precedence over fileContent */
   fileContents?: Record<string, string>;
-  /** Response for get_file_info — default: basic file info */
-  fileInfo?: { size: number; modified: number };
   /** Whether write_file should succeed — default: true */
   writeShouldSucceed?: boolean;
   /** Response for clipboard readText — default: "" (empty clipboard) */
@@ -44,7 +42,6 @@ const DEFAULT_CONFIG: Required<TauriMockConfig> = {
   openedFile: null,
   fileContent: "",
   fileContents: {},
-  fileInfo: { size: 100, modified: 0 },
   writeShouldSucceed: true,
   clipboardText: "",
   folderFiles: [],
@@ -109,9 +106,6 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
         case "focus_existing_window":
           return false;
 
-        case "get_file_info":
-          return cfg.fileInfo;
-
         case "write_file": {
           if (!cfg.writeShouldSucceed) {
             throw new Error("Mock write failure");
@@ -130,9 +124,6 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
           });
           return undefined;
         }
-
-        case "unwatch_file":
-          return undefined;
 
         // Mirrors the auto-save pref into the native menu checkbox; no
         // menu exists in the browser harness.
@@ -172,51 +163,12 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
         case "plugin:event|unlisten":
           return undefined;
 
-        case "plugin:event|emit":
-          return undefined;
-
         // Window plugin
         case "plugin:window|set_title":
           return undefined;
 
-        case "plugin:window|title":
-          return "Skriv";
-
-        case "plugin:window|theme":
-          return "light";
-
-        case "plugin:window|get_all_windows":
-          return [{ label: "main" }];
-
-        case "plugin:window|scale_factor":
-          return 1;
-
-        case "plugin:window|inner_size":
-          return { width: 1280, height: 720 };
-
-        case "plugin:window|outer_size":
-          return { width: 1280, height: 720 };
-
-        case "plugin:window|is_fullscreen":
-          return false;
-
-        case "plugin:window|is_maximized":
-          return false;
-
-        case "plugin:window|is_focused":
-          return true;
-
-        case "plugin:window|is_visible":
-          return true;
-
-        case "plugin:window|create":
-          return undefined;
-
         // Opener plugin
         case "plugin:opener|open_url":
-          return undefined;
-
-        case "plugin:opener|open_path":
           return undefined;
 
         default:

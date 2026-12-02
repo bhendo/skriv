@@ -41,11 +41,19 @@ export const test = base.extend<{
   loadApp: (config?: TauriMockConfig) => Promise<void>;
 }>({
   loadApp: async ({ page }, use) => {
+    // The mock answers an unhandled command with null, which can pass for a
+    // real answer (a dialog dismissed, no file open); fail the test instead
+    // so the mock tracks what the app calls.
+    const unhandled: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.text().startsWith("[tauri-mock] unhandled command")) unhandled.push(msg.text());
+    });
     const loadApp = async (config: TauriMockConfig = {}) => {
       await injectTauriMock(page, config);
       await page.goto("/");
       await page.waitForSelector(".live-preview-editor .cm-content", { timeout: 10_000 });
     };
     await use(loadApp);
+    expect(unhandled).toEqual([]);
   },
 });

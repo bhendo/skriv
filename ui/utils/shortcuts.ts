@@ -25,7 +25,7 @@ export interface KeyBinding {
 
 export type ShortcutGroup = "File" | "Search" | "View" | "Help";
 
-export interface ShortcutDef {
+interface ShortcutDef {
   id: string;
   /** Cheatsheet section. */
   group: ShortcutGroup;
