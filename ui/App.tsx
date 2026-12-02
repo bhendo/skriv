@@ -196,7 +196,7 @@ function App() {
     isSearchOpen,
     initialShowReplace,
     searchInfo,
-    initialQuery,
+    query,
     focusKey,
     openSearch,
     openReplace,
@@ -338,7 +338,7 @@ function App() {
               activeIndex={searchInfo.activeIndex}
               caseSensitive={searchInfo.caseSensitive}
               initialShowReplace={initialShowReplace}
-              initialQuery={initialQuery}
+              query={query}
               focusKey={focusKey}
               onQueryChange={handleQueryChange}
               onNext={handleNext}

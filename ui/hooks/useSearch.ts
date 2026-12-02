@@ -50,7 +50,9 @@ export function useSearch({ editorRef }: UseSearchOptions) {
     activeIndex: -1,
     caseSensitive: false,
   });
-  const [initialQuery, setInitialQuery] = useState("");
+  // Owns the query text; CodeMirror's search state is a copy, which is lost
+  // when the view is rebuilt or the document replaced (#124).
+  const [query, setQuery] = useState("");
   const [focusKey, setFocusKey] = useState(0);
   const caseSensitiveRef = useRef(false);
 
@@ -64,10 +66,10 @@ export function useSearch({ editorRef }: UseSearchOptions) {
   }, [getView]);
 
   const applyQuery = useCallback(
-    (query: string, caseSensitive: boolean) => {
+    (text: string, caseSensitive: boolean) => {
       const view = getView();
       if (!view) return null;
-      const sq = new SearchQuery({ search: query, caseSensitive });
+      const sq = new SearchQuery({ search: text, caseSensitive });
       view.dispatch({ effects: setSearchQuery.of(sq) });
       return view;
     },
@@ -75,8 +77,9 @@ export function useSearch({ editorRef }: UseSearchOptions) {
   );
 
   const handleQueryChange = useCallback(
-    (query: string) => {
-      const view = applyQuery(query, caseSensitiveRef.current);
+    (text: string) => {
+      setQuery(text);
+      const view = applyQuery(text, caseSensitiveRef.current);
       if (!view) return;
       setSearchInfo((prev) => ({ ...prev, ...countMatches(view) }));
     },
@@ -131,7 +134,7 @@ export function useSearch({ editorRef }: UseSearchOptions) {
     caseSensitiveRef.current = newValue;
     const current = getView();
     if (!current) return;
-    // The live query already lives in CodeMirror's search state
+    // Re-apply the query CodeMirror is searching with the new case setting
     const view = applyQuery(getSearchQuery(current.state).search, newValue);
     if (!view) return;
     setSearchInfo({ ...countMatches(view), caseSensitive: newValue });
@@ -139,13 +142,10 @@ export function useSearch({ editorRef }: UseSearchOptions) {
 
   const open = useCallback(
     (withReplace: boolean) => {
+      // A selection becomes the query; without one the current query stays
+      // (empty after a close), so re-pressing Cmd+F just refocuses it.
       const selected = getSelectedText();
-      if (selected) {
-        setInitialQuery(selected);
-        handleQueryChange(selected);
-      } else {
-        setInitialQuery("");
-      }
+      if (selected) handleQueryChange(selected);
       setInitialShowReplace(withReplace);
       setIsSearchOpen(true);
       setFocusKey((k) => k + 1);
@@ -158,23 +158,15 @@ export function useSearch({ editorRef }: UseSearchOptions) {
 
   const closeSearch = useCallback(() => {
     setIsSearchOpen(false);
-    const view = getView();
-    if (view) {
-      view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: "" })) });
-      view.focus();
-    }
-    setSearchInfo({
-      matchCount: 0,
-      activeIndex: -1,
-      caseSensitive: caseSensitiveRef.current,
-    });
-  }, [getView]);
+    handleQueryChange("");
+    getView()?.focus();
+  }, [getView, handleQueryChange]);
 
   return {
     isSearchOpen,
     initialShowReplace,
     searchInfo,
-    initialQuery,
+    query,
     focusKey,
     openSearch,
     openReplace,

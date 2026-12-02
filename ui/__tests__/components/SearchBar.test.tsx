@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SearchBar } from "../../components/SearchBar";
 
@@ -10,6 +10,7 @@ describe("SearchBar", () => {
     matchCount: 0,
     activeIndex: -1,
     caseSensitive: false,
+    query: "",
     onQueryChange: vi.fn(),
     onNext: vi.fn(),
     onPrev: vi.fn(),
@@ -29,10 +30,8 @@ describe("SearchBar", () => {
     expect(screen.getByLabelText("Close search")).not.toBeNull();
   });
 
-  it("shows 'No results' after typing a query with no matches", async () => {
-    render(<SearchBar {...defaultProps} matchCount={0} activeIndex={-1} />);
-    const input = screen.getByRole("textbox");
-    await userEvent.type(input, "xyz");
+  it("shows 'No results' for a query with no matches", () => {
+    render(<SearchBar {...defaultProps} query="xyz" matchCount={0} activeIndex={-1} />);
     expect(screen.getByText("No results")).not.toBeNull();
   });
 
@@ -44,9 +43,19 @@ describe("SearchBar", () => {
   it("calls onQueryChange when typing", async () => {
     const onQueryChange = vi.fn();
     render(<SearchBar {...defaultProps} onQueryChange={onQueryChange} />);
-    const input = screen.getByRole("textbox");
-    await userEvent.type(input, "hello");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hello" } });
     expect(onQueryChange).toHaveBeenCalledWith("hello");
+  });
+
+  it("shows a new query and selects it when reopened while mounted", () => {
+    const { rerender } = render(<SearchBar {...defaultProps} query="hello" focusKey={1} />);
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    expect(input.value).toBe("hello");
+
+    rerender(<SearchBar {...defaultProps} query="paragraph" focusKey={2} />);
+    expect(input.value).toBe("paragraph");
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, "paragraph".length]);
   });
 
   it("calls onNext when Enter is pressed in input", async () => {
