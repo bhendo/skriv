@@ -32,12 +32,8 @@ vi.mock("@codemirror/state", () => ({
   },
 }));
 
-vi.mock("@codemirror/lang-markdown", () => ({
-  markdown: vi.fn(() => ({})),
-}));
-
-vi.mock("@codemirror/language-data", () => ({
-  languages: [],
+vi.mock("../../markdown/language", () => ({
+  livePreviewMarkdown: {},
 }));
 
 vi.mock("@codemirror/language", () => ({
@@ -71,11 +67,6 @@ vi.mock("../../live-preview", () => ({
   listIndentKeymap: [],
   pointerAnchorExtension: () => [],
   seedTableLayout: () => {},
-}));
-
-vi.mock("../../markdown/parser", () => ({
-  markdownSyntaxExtensions: [],
-  sourceMarkdownParser: { parse: vi.fn() },
 }));
 
 vi.mock("@prosemark/core", () => ({

@@ -3,9 +3,10 @@ import type { MarkdownExtension } from "@lezer/markdown";
 import { prosemarkMarkdownSyntaxExtensions } from "@prosemark/core";
 
 /**
- * Syntax extensions for the live-preview editor's markdown language, shared
- * with every standalone parser so source-analysis code (table previews,
- * outline extraction) can never disagree with what the editor renders.
+ * Syntax extensions behind every parse of the document: both editors'
+ * languages (ui/markdown/language.ts) and the standalone parser, so
+ * source-analysis code (table previews, outline extraction) can never
+ * disagree with what the editors show.
  */
 export const markdownSyntaxExtensions: MarkdownExtension = [GFM, prosemarkMarkdownSyntaxExtensions];
 

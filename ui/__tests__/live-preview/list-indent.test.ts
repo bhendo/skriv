@@ -2,9 +2,8 @@ import { describe, it, expect } from "vitest";
 import { EditorState, EditorSelection } from "@codemirror/state";
 import type { Extension, StateCommand, Transaction } from "@codemirror/state";
 import { history, undo } from "@codemirror/commands";
-import { markdown } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
-import { markdownSyntaxExtensions } from "../../markdown/parser";
+import { livePreviewMarkdown } from "../../markdown/language";
 import { indentListItem, dedentListItem } from "../../live-preview/list-indent";
 
 /** An editor state parsing markdown exactly like LivePreviewEditor does. */
@@ -12,7 +11,7 @@ function makeState(doc: string, anchor: number, head = anchor, extra: Extension 
   const state = EditorState.create({
     doc,
     selection: EditorSelection.single(anchor, head),
-    extensions: [markdown({ extensions: markdownSyntaxExtensions }), extra],
+    extensions: [livePreviewMarkdown, extra],
   });
   // The commands under test read syntaxTree(state), which only returns what
   // the initial parse's time budget covered — on a cold, starved CI runner

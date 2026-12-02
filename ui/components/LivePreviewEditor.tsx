@@ -16,8 +16,6 @@ import {
   autocompletion,
   completionKeymap,
 } from "@codemirror/autocomplete";
-import { markdown } from "@codemirror/lang-markdown";
-import { languages } from "@codemirror/language-data";
 import {
   defaultHideExtensions,
   blockQuoteExtension,
@@ -44,7 +42,7 @@ import {
   seedTableLayout,
 } from "../live-preview";
 import { useShellDocSync } from "../hooks/useShellDocSync";
-import { markdownSyntaxExtensions } from "../markdown/parser";
+import { livePreviewMarkdown } from "../markdown/language";
 import { appDefaultKeymap } from "../utils/editorKeymap";
 import { holdScrollAnchor } from "../utils/editorPosition";
 import type { EditorPosition } from "../utils/editorPosition";
@@ -136,10 +134,7 @@ export const LivePreviewEditor = forwardRef<EditorHandle, LivePreviewEditorProps
             // Keeps clicked text under the pointer when the click folds or
             // unfolds a block above it (#100).
             pointerAnchorExtension(),
-            markdown({
-              codeLanguages: languages,
-              extensions: markdownSyntaxExtensions,
-            }),
+            livePreviewMarkdown,
             EditorView.updateListener.of((update) => {
               if (update.docChanged) {
                 onChangeRef.current();
