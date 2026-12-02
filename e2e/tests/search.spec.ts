@@ -89,6 +89,37 @@ test.describe("Document search (Cmd+F)", () => {
     expect(value.length).toBeGreaterThan(0);
   });
 
+  test("Cmd+F on an open bar takes a new selection, keeps the query without one", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({
+      openedFile: "/tmp/test.md",
+      fileContent: SEARCH_CONTENT,
+    });
+
+    await page.keyboard.press(`${MOD}+f`);
+    const input = page.locator(".search-bar input");
+    const count = page.locator(".search-count");
+    await input.fill("hello");
+    await expect(count).toContainText("1/3", { timeout: 3_000 });
+
+    // The bar stays open while the editor takes focus and a new selection
+    const line = "Another paragraph also says hello here.";
+    await page.locator(".cm-line", { hasText: line }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press(`${MOD}+f`);
+    await expect(input).toHaveValue(line);
+    await expect(count).toContainText("1/1");
+
+    // Without a selection, Cmd+F keeps the current query
+    await page.locator(".cm-line", { hasText: "This paragraph" }).click();
+    await page.keyboard.press(`${MOD}+f`);
+    await expect(input).toHaveValue(line);
+    await expect(count).toContainText("1/1");
+  });
+
   test("case sensitivity toggle changes match count", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/tmp/test.md",

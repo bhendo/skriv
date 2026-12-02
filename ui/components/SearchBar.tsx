@@ -6,7 +6,7 @@ interface SearchBarProps {
   activeIndex: number;
   caseSensitive: boolean;
   initialShowReplace?: boolean;
-  initialQuery?: string;
+  query: string;
   focusKey?: number;
   onQueryChange: (query: string) => void;
   onNext: () => void;
@@ -22,7 +22,7 @@ export function SearchBar({
   activeIndex,
   caseSensitive,
   initialShowReplace = false,
-  initialQuery = "",
+  query,
   focusKey,
   onQueryChange,
   onNext,
@@ -33,7 +33,6 @@ export function SearchBar({
   onClose,
 }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState(initialQuery);
   const [replaceText, setReplaceText] = useState("");
   const [showReplace, setShowReplace] = useState(initialShowReplace);
 
@@ -64,14 +63,6 @@ export function SearchBar({
     [onClose]
   );
 
-  const handleInput = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setQuery(e.target.value);
-      onQueryChange(e.target.value);
-    },
-    [onQueryChange]
-  );
-
   const countDisplay =
     matchCount > 0 ? `${activeIndex + 1}/${matchCount}` : query ? "No results" : "";
 
@@ -94,7 +85,7 @@ export function SearchBar({
             className="search-input"
             placeholder="Find..."
             value={query}
-            onChange={handleInput}
+            onChange={(e) => onQueryChange(e.target.value)}
             onKeyDown={fieldKeyDown(onNext, onPrev)}
             autoFocus
           />

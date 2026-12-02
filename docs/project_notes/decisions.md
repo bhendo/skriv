@@ -52,7 +52,7 @@
 
 **Decision:**
 
-- Keep the React `SearchBar` as the only search UI; CodeMirror state holds the authoritative query, the bar owns transient UI state (query text, replace text, row visibility), `useSearch` mediates commands and match counts
+- Keep the React `SearchBar` as the only search UI; `useSearch` owns the query text and mediates commands and match counts, the bar owns transient UI state (replace text, row visibility). Amended 2026-12-02 (#115): the bar used to keep its own copy of the query text, seeded once on mount, which went stale on re-open. CodeMirror's search state is still a second copy that is lost when the view is rebuilt (Cmd+M) or the document replaced (open/reload); #124 tracks re-applying it
 - Ship a custom `searchHighlight` ViewPlugin for viewport match highlighting, bundled with `search()` as the single `searchExtensions` export (`ui/utils/searchHighlight.ts`) so an editor cannot wire one without the other
 - Use custom `.skriv-search-match` classes rather than reusing `.cm-searchMatch`: CM injects its base theme at runtime, so restyling the stock classes is a specificity contest; the one interaction rule that matters (no selection-match tint inside a search match) is mirrored in skriv.css
 
