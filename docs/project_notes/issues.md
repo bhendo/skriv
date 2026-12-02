@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-02 - #114: Second launch resolves relative command-line paths against the running app's directory
+
+- **Status**: Completed on branch `bug/114-cli-relative-paths` (PR pending review)
+- **Description**: Command-line paths now resolve against an explicit base directory (`cli_paths(argv, cwd)`, shared by startup and the single-instance callback): the second launch's forwarded cwd (previously ignored as `_cwd`), or this process's launch dir at startup. `file://` arguments go through `Url::to_file_path`, so percent-encoded paths (`My%20Notes.md`) resolve. The old `cwd.parent()` fallback (for `tauri dev`, which runs the binary from `src-tauri/`) could silently open `../foo.md` in release and applied to second launches too; it is replaced by a debug-only startup base of pnpm's `INIT_CWD` (the directory `pnpm tauri dev` was typed in), so the resolver itself behaves the same in every build. Six unit tests cover the resolver and argv handling.
+- **URL**: https://github.com/bhendo/skriv/issues/114
+- **Notes**: Kept the canonicalize in `resolve_file_path` even though `open_or_focus_paths` canonicalizes again: it filters out arguments that don't exist, so `skriv missing.md` still opens a blank window rather than nothing.
+
 ### 2026-12-01 - #113: Stable Rust, working CI build caches, lean release builds
 
 - **Status**: Completed on branch `chore/113-stable-rust-ci-caches` (PR pending review)
