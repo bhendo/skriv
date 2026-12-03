@@ -1,6 +1,16 @@
 import { useState, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
+/** Runs tasks one at a time, in the order they were queued. */
+function serialQueue() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.then(task);
+    tail = run.catch(() => {}); // a failure must not stall the tasks behind it
+    return run;
+  };
+}
+
 interface FileState {
   path: string | null;
   content: string;
@@ -32,6 +42,11 @@ export function useFile() {
   // Mirrors fileState.docVersion for async guards: a save that resolves
   // after the document was replaced must not touch state at all.
   const docVersionRef = useRef(0);
+  // The window's document commands run one at a time, in the order issued.
+  // The backend runs them on a thread pool (#119), so a Cmd+S during an
+  // in-flight auto-save could otherwise land first and then be overwritten
+  // with the older text, and two opens could finish in either order.
+  const queueRef = useRef(serialQueue());
 
   const clearError = useCallback(() => {
     setFileState((prev) => ({ ...prev, error: null }));
@@ -41,7 +56,9 @@ export function useFile() {
     try {
       // One command reads, watches, and updates backend window state
       // atomically — a partial failure leaves the previous document intact.
-      const content = await invoke<string>("open_document", { path, recordRecent });
+      const content = await queueRef.current(() =>
+        invoke<string>("open_document", { path, recordRecent })
+      );
       pathRef.current = path;
       const docVersion = ++docVersionRef.current;
       setFileState({
@@ -71,7 +88,7 @@ export function useFile() {
     const gen = changeGenRef.current;
     const version = docVersionRef.current;
     try {
-      await invoke("write_file", { path, content });
+      await queueRef.current(() => invoke("write_file", { path, content }));
       // Document replaced while the write was in flight: the write itself
       // succeeded, but its state (content echo, isModified, errors) belongs
       // to the document that is no longer open.
@@ -102,7 +119,7 @@ export function useFile() {
     const gen = changeGenRef.current;
     const version = docVersionRef.current;
     try {
-      await invoke("write_new_file", { path, content });
+      await queueRef.current(() => invoke("write_new_file", { path, content }));
       if (docVersionRef.current !== version) return true;
       pathRef.current = path;
       // Same document under a new path — docVersion stays, so editors keep

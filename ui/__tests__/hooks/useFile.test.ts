@@ -167,30 +167,82 @@ describe("useFile", () => {
     expect(result.current.isModified).toBe(true);
   });
 
-  it("a save resolving after the document was replaced leaves state alone", async () => {
+  it("a save queued behind an open writes the old document and leaves the new one alone", async () => {
     const { result } = await renderWithFile("/docs/a.md", "A");
     act(() => result.current.markModified());
 
-    const write = deferred();
-    invoke.mockImplementationOnce(() => write.promise);
+    const open = deferred<string>();
+    invoke.mockImplementationOnce(() => open.promise);
+    let openPromise!: Promise<void>;
     let savePromise!: Promise<boolean>;
-    act(() => {
-      savePromise = result.current.saveFile("B");
+    await act(async () => {
+      openPromise = result.current.openFile("/docs/b.md");
+      // An auto-save of a.md fires while b.md is still loading.
+      savePromise = result.current.saveFile("A edited");
     });
-
-    invoke.mockResolvedValueOnce("NEW"); // open_document for the next file
-    await act(() => result.current.openFile("/docs/b.md"));
+    expect(invoke).toHaveBeenLastCalledWith("open_document", {
+      path: "/docs/b.md",
+      recordRecent: true,
+    });
 
     let saved: boolean | undefined;
     await act(async () => {
-      write.resolve();
+      open.resolve("NEW");
+      await openPromise;
       saved = await savePromise;
     });
 
-    expect(saved).toBe(true); // the write itself landed
+    expect(saved).toBe(true); // the write itself landed, on the old path
+    expect(invoke).toHaveBeenLastCalledWith("write_file", {
+      path: "/docs/a.md",
+      content: "A edited",
+    });
     expect(result.current.path).toBe("/docs/b.md");
     expect(result.current.content).toBe("NEW");
     expect(result.current.isModified).toBe(false);
+  });
+
+  it("runs document commands one at a time, in the order issued (#119)", async () => {
+    const { result } = await renderWithFile("/docs/a.md", "A");
+    act(() => result.current.markModified());
+
+    // Cmd+S lands while an auto-save is still writing.
+    const autoSave = deferred();
+    invoke.mockImplementationOnce(() => autoSave.promise);
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => {
+      first = result.current.saveFile("older");
+      second = result.current.saveFile("newer");
+    });
+    expect(invoke).toHaveBeenLastCalledWith("write_file", { path: "/docs/a.md", content: "older" });
+
+    await act(async () => {
+      autoSave.resolve();
+      await Promise.all([first, second]);
+    });
+    expect(invoke).toHaveBeenLastCalledWith("write_file", { path: "/docs/a.md", content: "newer" });
+    expect(result.current.content).toBe("newer");
+  });
+
+  it("a failed command doesn't hold up the ones queued behind it", async () => {
+    const { result } = await renderWithFile("/docs/a.md", "A");
+
+    invoke.mockRejectedValueOnce("disk full");
+    let failed: boolean | undefined;
+    let saved: boolean | undefined;
+    await act(async () => {
+      [failed, saved] = await Promise.all([
+        result.current.saveFile("first"),
+        result.current.saveFile("second"),
+      ]);
+    });
+
+    expect([failed, saved]).toEqual([false, true]);
+    expect(invoke).toHaveBeenLastCalledWith("write_file", {
+      path: "/docs/a.md",
+      content: "second",
+    });
   });
 
   it("markModified is idempotent", () => {

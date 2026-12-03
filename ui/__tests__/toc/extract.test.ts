@@ -1,8 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { extractHeadings, headingsEqual, activeHeadingIndex } from "../../toc/extract";
+import { syntaxTree } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+import { livePreviewMarkdown } from "../../markdown/language";
+import { editorHeadings, headingsEqual, activeHeadingIndex } from "../../toc/extract";
 import type { TocHeading } from "../../types/toc";
 
-describe("extractHeadings", () => {
+function editorState(doc: string) {
+  return EditorState.create({ doc, extensions: livePreviewMarkdown });
+}
+
+/** Headings of `doc`, read the way the outline does: from an editor's state. */
+function extractHeadings(doc: string) {
+  return editorHeadings(editorState(doc));
+}
+
+describe("editorHeadings", () => {
   it("extracts headings with correct levels and positions", () => {
     const text = "# Introduction\n\nSome text\n\n## Background\n";
     const result = extractHeadings(text);
@@ -81,6 +93,30 @@ describe("extractHeadings", () => {
     const result = extractHeadings("> # Quoted\n");
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ level: 1, text: "Quoted" });
+  });
+});
+
+describe("editorHeadings on a long document (#119)", () => {
+  // Longer than the slice a fresh editor state parses up front.
+  const filler = "Some paragraph text that runs on for a while.\n\n".repeat(400);
+  const doc = `# First\n\n${filler}## Last\n`;
+
+  it("finishes a parse the editor stopped short of", () => {
+    const state = editorState(doc);
+    expect(syntaxTree(state).length).toBeLessThan(doc.length);
+
+    expect(editorHeadings(state)).toEqual([
+      { level: 1, text: "First", pos: 0 },
+      { level: 2, text: "Last", pos: doc.indexOf("## Last") },
+    ]);
+  });
+
+  it("follows edits", () => {
+    const state = editorState(doc);
+    editorHeadings(state);
+
+    const edited = state.update({ changes: { from: doc.length, insert: "\n### Added\n" } }).state;
+    expect(editorHeadings(edited).map((h) => h.text)).toEqual(["First", "Last", "Added"]);
   });
 });
 
