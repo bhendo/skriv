@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-03 - Flaky list-indent unit tests: #92's forced parse never reached the command (#121)
+
+- **Issue**: `list-indent.test.ts` failed now and then in full `pnpm test` runs: "nests a middle item under its previous sibling…" (seen during #120) and "shifts children of an item whose renumbered marker grows a digit". Three suites run at once failed 2 runs in 15 on the vmThreads pool
+- **Root Cause**: `EditorState.create` parses for 20 ms (`Work.Apply`), and `LanguageState` stores the tree it got at that moment. `ensureSyntaxTree(state, …)` finishes the parse in the state's shared `ParseContext`, but `syntaxTree(state)` keeps returning the stored tree. #92's fix called `ensureSyntaxTree` and then ran the command on the same state, so a starved worker still handed the command a partial tree. Measured on an 840 KB list: `syntaxTree` covered 3,003 characters before and after `ensureSyntaxTree` (which returned all 840,000); after an empty `state.update({})` it covered all of them
+- **Solution**: `parsedState()` (`ui/__tests__/mocks/parsedState.ts`) creates the state, finishes the parse, then takes the finished tree with an empty update (what CodeMirror's `forceParsing` does for a view), and throws if the tree still falls short. `list-indent.test.ts` and `open-link.test.ts` use it. 21 of 21 stressed runs pass
+- **Prevention**: In a headless test, `ensureSyntaxTree`'s return value is the finished tree; `syntaxTree(state)` on the same state is not. Build states for code that reads `syntaxTree(state)` with `parsedState()`. App code that needs the whole document parsed uses `ensureSyntaxTree(...)`'s return value, as the outline does (`ui/toc/extract.ts`); editor commands read `syntaxTree(state)` at the cursor, which the view's viewport parse covers
+
 ### 2026-12-03 - Cmd+Q quit without saving or prompting about unsaved changes (#138)
 
 - **Issue**: With unsaved edits, Cmd+Q (or Skriv ▸ Quit) quit at once: no unsaved-changes prompt, no auto-save, edits lost. Present since multi-window support (#5); found by hand-testing #120's build
@@ -58,7 +65,7 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 - **Issue**: `list-indent.test.ts › nests a middle item under its previous sibling` failed on CI (run 31722605090, PR #91 — a branch touching nothing list-related) with `indentListItem` returning false; same test green locally every run and on CI that morning. Only the file's FIRST test failed.
 - **Root Cause**: The harness built a headless `EditorState` and immediately ran the command, but `ui/live-preview/list-indent.ts` reads `syntaxTree(state)`, which returns only what the initial parse's time budget covered. On a cold, CPU-starved runner the budget can expire before even a 31-char doc parses — the lezer modules are still JIT-compiling during the file's first test, which is why later tests passed — so `resolveInner` found no list nodes and the command bailed.
 - **Solution**: `makeState` now calls `ensureSyntaxTree(state, doc.length, 5000)` after `EditorState.create`, forcing a complete parse before the command runs (fixed with #92).
-- **Prevention**: Any headless-state test whose subject reads `syntaxTree(state)` must `ensureSyntaxTree` first — assertions should exercise command semantics, not parse scheduling. `syntaxTree()` is budget-limited everywhere, including tiny docs.
+- **Prevention**: Any headless-state test whose subject reads `syntaxTree(state)` needs a fully parsed state — assertions should exercise command semantics, not parse scheduling. `syntaxTree()` is budget-limited everywhere, including tiny docs. (Calling `ensureSyntaxTree` on the state wasn't enough; see the #121 entry above and use `parsedState()`.)
 
 ### 2026-08-13 - Mermaid diagram's natural width inflated the editor content plane (#83)
 
