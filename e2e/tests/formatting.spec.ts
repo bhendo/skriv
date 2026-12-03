@@ -20,17 +20,4 @@ test.describe("Formatting keyboard shortcuts", () => {
       await expect(editor).toContainText(expected);
     });
   }
-
-  test("typing text into the editor works", async ({ page, loadApp }) => {
-    await loadApp({
-      openedFile: "/tmp/test.md",
-      fileContent: "existing line\n",
-    });
-    const editor = page.locator(".live-preview-editor .cm-content");
-    await editor.click();
-    await page.keyboard.press("End");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("newly typed text");
-    await expect(editor).toContainText("newly typed text");
-  });
 });

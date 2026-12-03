@@ -23,7 +23,6 @@ export async function fireListeners(event: string, payload?: unknown): Promise<v
 
 export function resetTauriMocks(): void {
   invoke.mockReset();
-  listen.mockClear();
   unlisten.mockReset();
   listeners.clear();
 }

@@ -1,24 +1,19 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { EditorState, EditorSelection } from "@codemirror/state";
+import { EditorSelection } from "@codemirror/state";
 import type { Extension, StateCommand, Transaction } from "@codemirror/state";
 import { history, undo } from "@codemirror/commands";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { livePreviewMarkdown } from "../../markdown/language";
 import { indentListItem, dedentListItem } from "../../live-preview/list-indent";
+import { parsedState } from "../mocks/parsedState";
 
 /** An editor state parsing markdown exactly like LivePreviewEditor does. */
 function makeState(doc: string, anchor: number, head = anchor, extra: Extension = []) {
-  const state = EditorState.create({
+  return parsedState({
     doc,
     selection: EditorSelection.single(anchor, head),
     extensions: [livePreviewMarkdown, extra],
   });
-  // The commands under test read syntaxTree(state), which only returns what
-  // the initial parse's time budget covered — on a cold, starved CI runner
-  // that can be nothing (#92). Force a complete parse so assertions exercise
-  // command semantics, not parse scheduling.
-  ensureSyntaxTree(state, doc.length, 5000);
-  return state;
 }
 
 /** Run a command against a doc with the cursor placed inside `at`. */

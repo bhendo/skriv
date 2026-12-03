@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, renderHook } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { renderHook } from "@testing-library/react";
 import { listen, fireListeners, resetTauriMocks } from "../mocks/tauri";
 
 // Menu events use a window-scoped listener; route it through the shared
@@ -9,28 +9,21 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 
 import { useMenuEvents } from "../../hooks/useMenuEvents";
-import { menuEventName } from "../../utils/shortcuts";
+import { MENU_EVENT_SHORTCUTS, menuEventName } from "../../utils/shortcuts";
 import { makeShortcutHandlers } from "../mocks/shortcuts";
+
+/** [event, shortcut id] for every menu item that emits an event. */
+const MENU_EVENTS = MENU_EVENT_SHORTCUTS.map((s) => [menuEventName(s.id), s.id] as const);
 
 describe("useMenuEvents", () => {
   beforeEach(resetTauriMocks);
-  afterEach(cleanup);
 
-  it("registers a listener for each menu event", () => {
+  it("listens once for each menu event", () => {
     renderHook(() => useMenuEvents(makeShortcutHandlers()));
 
-    for (const event of [
-      "menu-open",
-      "menu-save",
-      "menu-save-as",
-      "menu-toggle-sidebar",
-      "menu-toggle-outline",
-      "menu-find",
-      "menu-replace",
-      "menu-keyboard-shortcuts",
-    ]) {
-      expect(listen).toHaveBeenCalledWith(event, expect.any(Function));
-    }
+    expect(listen).toHaveBeenCalledTimes(MENU_EVENTS.length);
+    // Missing from the hand-written list this table replaced.
+    expect(listen).toHaveBeenCalledWith("menu-toggle-auto-save", expect.any(Function));
   });
 
   it("does not listen for shortcuts without an event-emitting menu item", () => {
@@ -41,16 +34,7 @@ describe("useMenuEvents", () => {
     expect(listen).not.toHaveBeenCalledWith(menuEventName("find-next"), expect.any(Function));
   });
 
-  it.each([
-    ["menu-open", "open"],
-    ["menu-save", "save"],
-    ["menu-save-as", "save-as"],
-    ["menu-toggle-sidebar", "toggle-sidebar"],
-    ["menu-toggle-outline", "toggle-outline"],
-    ["menu-find", "find"],
-    ["menu-replace", "replace"],
-    ["menu-keyboard-shortcuts", "keyboard-shortcuts"],
-  ] as const)("%s dispatches to %s only", async (event, handlerName) => {
+  it.each(MENU_EVENTS)("%s dispatches to %s only", async (event, handlerName) => {
     const handlers = makeShortcutHandlers();
     renderHook(() => useMenuEvents(handlers));
 

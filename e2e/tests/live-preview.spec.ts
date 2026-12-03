@@ -1,4 +1,4 @@
-import { test, expect, MOD, getMockWrites } from "../fixtures";
+import { test, expect, MOD, waitForWrite } from "../fixtures";
 
 const DOC = `# Heading
 
@@ -99,11 +99,7 @@ test.describe("Live preview syntax folding", () => {
     await page.keyboard.press(`${MOD}+z`);
 
     await page.keyboard.press(`${MOD}+s`);
-    await expect
-      .poll(async () => (await getMockWrites(page)).length, { timeout: 5_000 })
-      .toBeGreaterThan(0);
-
-    const writes = await getMockWrites(page);
-    expect(writes[writes.length - 1].content).toBe(DOC);
+    const writes = await waitForWrite(page);
+    expect(writes.at(-1)!.content).toBe(DOC);
   });
 });

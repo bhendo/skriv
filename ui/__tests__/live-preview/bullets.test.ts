@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { sourceMarkdownParser } from "../../markdown/parser";
 import { listDepth, bulletGlyph } from "../../live-preview/bullets";

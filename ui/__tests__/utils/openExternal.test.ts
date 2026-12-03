@@ -1,12 +1,9 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+// @vitest-environment node
+import { describe, it, expect, vi } from "vitest";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openExternalUrl } from "../../utils/openExternal";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
-
-afterEach(() => {
-  vi.mocked(openUrl).mockClear();
-});
 
 describe("openExternalUrl", () => {
   it("opens the schemes the opener's default scope allows", () => {

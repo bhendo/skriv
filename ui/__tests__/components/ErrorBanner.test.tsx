@@ -1,11 +1,9 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ErrorBanner } from "../../components/ErrorBanner";
 
 describe("ErrorBanner", () => {
-  afterEach(cleanup);
-
   it("renders nothing when message is null", () => {
     const { container } = render(<ErrorBanner message={null} onDismiss={vi.fn()} />);
     expect(container.innerHTML).toBe("");

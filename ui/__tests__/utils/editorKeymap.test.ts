@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { defaultKeymap } from "@codemirror/commands";
 import { appDefaultKeymap } from "../../utils/editorKeymap";

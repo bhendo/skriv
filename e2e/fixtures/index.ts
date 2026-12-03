@@ -70,11 +70,18 @@ export async function getOpenedUrls(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__TAURI_MOCK_OPENED_URLS__ ?? []);
 }
 
-/** Poll until at least one mocked write lands, then return all of them. */
-export async function waitForWrite(page: Page, timeout = 10_000): Promise<MockWrite[]> {
+/**
+ * Poll until at least `count` mocked writes have landed, then return all of
+ * them. Polls every 100 ms rather than expect.poll's backoff (100, 250, 500,
+ * 1000 ms), which would see a write at ~1 s only at ~1.85 s.
+ */
+export async function waitForWrite(
+  page: Page,
+  { count = 1, timeout = 10_000 }: { count?: number; timeout?: number } = {}
+): Promise<MockWrite[]> {
   await expect
-    .poll(() => getMockWrites(page).then((w) => w.length), { timeout })
-    .toBeGreaterThan(0);
+    .poll(() => getMockWrites(page).then((w) => w.length), { timeout, intervals: [100] })
+    .toBeGreaterThanOrEqual(count);
   return getMockWrites(page);
 }
 
@@ -83,11 +90,14 @@ export const test = base.extend<{
 }>({
   loadApp: async ({ page }, use) => {
     // The mock answers an unhandled command with null, which can pass for a
-    // real answer (a dialog dismissed, no file open); fail the test instead
-    // so the mock tracks what the app calls.
-    const unhandled: string[] = [];
+    // real answer (a dialog dismissed, no file open), and rejects a plugin
+    // command the capability doesn't grant, which the app may swallow. Fail
+    // the test on either, so the mock tracks what the app calls and a call
+    // the packaged app would refuse fails here. (Commands only: the mock
+    // doesn't model permission scopes, such as the opener's URL schemes.)
+    const mockWarnings: string[] = [];
     page.on("console", (msg) => {
-      if (msg.text().startsWith("[tauri-mock] unhandled command")) unhandled.push(msg.text());
+      if (msg.text().startsWith("[tauri-mock] ")) mockWarnings.push(msg.text());
     });
     const loadApp = async (config: TauriMockConfig = {}) => {
       await injectTauriMock(page, config);
@@ -95,6 +105,6 @@ export const test = base.extend<{
       await page.waitForSelector(".live-preview-editor .cm-content", { timeout: 10_000 });
     };
     await use(loadApp);
-    expect(unhandled).toEqual([]);
+    expect(mockWarnings).toEqual([]);
   },
 });

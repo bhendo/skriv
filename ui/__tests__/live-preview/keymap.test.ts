@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { prosemarkMarkdownFormattingKeymap } from "@prosemark/core";
 import { FORMATTING_SHORTCUTS, livePreviewFormattingKeymap } from "../../live-preview/keymap";

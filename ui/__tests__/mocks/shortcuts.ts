@@ -4,7 +4,8 @@ import { SHORTCUTS, type ShortcutHandlers, type ShortcutId } from "../../utils/s
 export const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
 export const WINDOWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 
-/** Point isMacPlatform at a fixed user agent for the current test (undone by vi.restoreAllMocks). */
+/** Point isMacPlatform at a fixed user agent for the current test (vitest.config.ts's
+ *  restoreMocks undoes it before the next one). */
 export function stubPlatform(userAgent: string): void {
   vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
 }

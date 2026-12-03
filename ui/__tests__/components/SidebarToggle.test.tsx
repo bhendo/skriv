@@ -1,11 +1,9 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SidebarToggle } from "../../components/SidebarToggle";
 
 describe("SidebarToggle", () => {
-  afterEach(cleanup);
-
   it("reflects visibility via aria-pressed", () => {
     render(<SidebarToggle visible={true} onToggle={vi.fn()} />);
     const button = screen.getByRole("button", { name: /toggle sidebar/i });

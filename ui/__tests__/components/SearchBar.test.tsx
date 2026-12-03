@@ -1,11 +1,9 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SearchBar } from "../../components/SearchBar";
 
 describe("SearchBar", () => {
-  afterEach(cleanup);
-
   const defaultProps = {
     matchCount: 0,
     activeIndex: -1,

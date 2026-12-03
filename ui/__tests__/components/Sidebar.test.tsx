@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen, act } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke, listen, fireListeners, resetTauriMocks } from "../mocks/tauri";
 
@@ -39,7 +39,6 @@ function renderSidebar(overrides: Partial<React.ComponentProps<typeof Sidebar>> 
 
 describe("Sidebar", () => {
   beforeEach(resetTauriMocks);
-  afterEach(cleanup);
 
   it("lists folder files with the current file highlighted", async () => {
     mockCommands();

@@ -4,7 +4,9 @@
   "description": "Capability for all windows",
   "windows": ["*"],
   "permissions": [
-    "core:default",
+    "core:event:default",
+    "core:path:default",
+    "core:window:default",
     "core:window:allow-set-title",
     "opener:default",
     "dialog:allow-open",
