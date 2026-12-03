@@ -292,6 +292,68 @@ test.describe("Mermaid expand overlay", () => {
   });
 });
 
+// The inline block and the overlay share one set of fit/zoom controls (#120).
+test.describe("Mermaid zoom controls", () => {
+  /** The zoom panzoom has applied to `wrapper`, read after its next frame
+   *  (panzoom applies a transform on the frame after the change). */
+  function scaleOf(wrapper: Locator): Promise<number> {
+    return wrapper.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame);
+      return new DOMMatrix(getComputedStyle(el).transform).a;
+    });
+  }
+
+  async function expectScale(wrapper: Locator, expected: number): Promise<void> {
+    await expect.poll(async () => Math.abs((await scaleOf(wrapper)) - expected)).toBeLessThan(0.01);
+  }
+
+  /** Zoom in and out with `toolbar`'s buttons, then zoom past `viewport`'s
+   *  edges and fit the diagram back inside it. */
+  async function zoomAndFit(toolbar: Locator, wrapper: Locator, viewport: Locator) {
+    const button = (name: string) => toolbar.getByRole("button", { name, exact: true });
+    const svg = wrapper.locator("svg");
+    const start = await scaleOf(wrapper);
+
+    await button("Zoom in").click();
+    await expectScale(wrapper, start * 1.5);
+    await button("Zoom out").click();
+    await expectScale(wrapper, start * 1.5 * 0.67);
+
+    for (let i = 0; i < 3; i++) await button("Zoom in").click();
+    await expect.poll(() => isInside(svg, viewport)).toBe(false);
+    await button("Fit to view").click();
+    await expect.poll(() => isInside(svg, viewport)).toBe(true);
+  }
+
+  test("inline block and expand overlay zoom and fit", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/tmp/test.md", fileContent: WIDE_MERMAID_CONTENT });
+    const block = page.locator(".cm-mermaid-block");
+    const inlineWrapper = block.locator(".mermaid-svg-wrapper");
+    const container = block.locator(".mermaid-svg-container");
+    await expect.poll(() => isInside(inlineWrapper.locator("svg"), container)).toBe(true);
+
+    await container.hover();
+    await zoomAndFit(block, inlineWrapper, container);
+    // panzoom reports a click ~300ms late; toolbar presses never start an edit.
+    await page.waitForTimeout(500);
+    await expect(block).toBeVisible();
+
+    await block.getByRole("button", { name: "Expand diagram" }).click();
+    const overlay = page.getByRole("dialog", { name: "Expanded mermaid diagram" });
+    const wrapper = overlay.locator(".mermaid-overlay-wrapper");
+    // The overlay opens at the inline zoom.
+    await expectScale(wrapper, await scaleOf(inlineWrapper));
+    await zoomAndFit(overlay, wrapper, overlay.locator(".mermaid-overlay-content"));
+
+    // The overlay's keys run the same controls.
+    const fitted = await scaleOf(wrapper);
+    await page.keyboard.press("=");
+    await expectScale(wrapper, fitted * 1.5);
+    await page.keyboard.press("0");
+    await expectScale(wrapper, fitted);
+  });
+});
+
 test.describe("Mermaid layout width (#83)", () => {
   test("wide flowchart scales to fit without inflating the content plane", async ({
     page,

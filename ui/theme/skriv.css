@@ -337,6 +337,49 @@ body,
   font-size: 14px;
 }
 
+/* Notices above the editor: an error, or the file changed on disk */
+.banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--skriv-color-surface-low);
+  border-bottom: 1px solid var(--skriv-color-outline);
+  color: var(--skriv-color-on-surface);
+  font-size: 13px;
+}
+
+.banner.error {
+  color: var(--skriv-color-error);
+}
+
+.banner-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.banner-action {
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+/* The dismiss ✕ is an .icon-btn in the banner's color; its usual hover
+   tint is the banner's own background. */
+.banner .icon-btn {
+  color: inherit;
+  font-size: 16px;
+}
+
+.banner .icon-btn:hover {
+  background: var(--skriv-color-surface-variant);
+}
+
 /* Search bar */
 .search-bar {
   position: absolute;

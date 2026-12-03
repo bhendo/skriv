@@ -66,7 +66,7 @@ fn start_watcher<R: tauri::Runtime>(
 /// Find the window that has `path` open and focus it. Returns its label.
 /// Shared by every "is this file already open somewhere?" entry point so the
 /// path-matching and focus semantics can never drift apart.
-pub fn focus_window_for_path(app: &tauri::AppHandle, path: &Path) -> Option<String> {
+pub fn focus_window_for_path<R: tauri::Runtime>(app: &AppHandle<R>, path: &Path) -> Option<String> {
     let manager = app.state::<WindowManager>();
     let label = manager.find_by_path(path)?;
     if let Some(win) = app.get_webview_window(&label) {
@@ -83,15 +83,37 @@ pub struct WindowManager {
 
 impl WindowManager {
     /// Generate the next unique window label.
-    pub fn next_label(&self) -> String {
+    fn next_label(&self) -> String {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         format!("window-{}", id)
     }
 
-    /// Register a new window with empty state.
-    pub fn register(&self, label: &str) {
-        let mut windows = self.windows.lock().unwrap();
-        windows.insert(label.to_string(), WindowState::default());
+    /// Register a window, with the file it is about to open if there is one.
+    pub fn register(&self, label: &str, file_path: Option<PathBuf>) {
+        let state = WindowState {
+            file_path,
+            ..WindowState::default()
+        };
+        self.windows
+            .lock()
+            .unwrap()
+            .insert(label.to_string(), state);
+    }
+
+    /// Open a new window, claiming `file_path` for it when given. The window
+    /// is registered before its webview exists, so the page's first
+    /// `get_opened_file` sees the claim and a second open of the same file
+    /// finds this window instead of opening another; a failed build
+    /// unregisters it.
+    pub fn open_window<R: tauri::Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        file_path: Option<PathBuf>,
+    ) -> Result<String, String> {
+        let label = self.next_label();
+        self.register(&label, file_path);
+        build_window(app, &label).inspect_err(|_| self.remove(&label))?;
+        Ok(label)
     }
 
     /// Remove a window's state. The state drops after the lock is released:
@@ -117,10 +139,10 @@ impl WindowManager {
         windows.get_mut(label).map(f)
     }
 
-    /// Set the file path for a window.
-    pub fn set_file_path(&self, label: &str, path: Option<PathBuf>) {
+    /// Claim `path` for a window that is about to open it.
+    pub fn set_file_path(&self, label: &str, path: PathBuf) {
         self.with_state_mut(label, |state| {
-            state.file_path = path;
+            state.file_path = Some(path);
         });
     }
 
@@ -157,9 +179,10 @@ impl WindowManager {
 
     /// Drop a path→window mapping that a failed open left unfulfilled.
     /// A window whose open ever succeeded has a live watcher, so a missing
-    /// watcher marks the claim as provisional (create_window and
-    /// open_or_focus_paths pre-claim before the webview mounts); a window
-    /// still showing a previously loaded copy of the file keeps its mapping.
+    /// watcher marks the claim as provisional (open_window, and
+    /// open_or_focus_paths handing a file to a blank window, claim it before
+    /// the page opens it); a window still showing a previously loaded copy
+    /// of the file keeps its mapping.
     pub fn release_unfulfilled_claim(&self, label: &str, path: &Path) {
         self.with_state_mut(label, |state| {
             if state.watcher.is_none() && state.file_path.as_deref() == Some(path) {
@@ -199,25 +222,22 @@ impl WindowManager {
     pub fn labels(&self) -> Vec<String> {
         self.windows.lock().unwrap().keys().cloned().collect()
     }
+}
 
-    /// Build a new webview window with standard configuration and focus it.
-    pub fn build_window(
-        app: &tauri::AppHandle,
-        label: &str,
-    ) -> Result<tauri::WebviewWindow, String> {
-        let url = tauri::WebviewUrl::App("index.html".into());
-        let nav_app = app.clone();
-        let window = tauri::webview::WebviewWindowBuilder::new(app, label, url)
-            .title("Untitled")
-            .inner_size(900.0, 700.0)
-            // Windows stay on the app (#129, ADR-007); the page opens links.
-            .on_navigation(move |url| crate::navigation::allow_navigation(&nav_app, url))
-            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-            .build()
-            .map_err(|e| format!("Failed to create window: {}", e))?;
-        let _ = window.set_focus();
-        Ok(window)
-    }
+/// Build a new webview window with standard configuration and focus it.
+fn build_window<R: tauri::Runtime>(app: &AppHandle<R>, label: &str) -> Result<(), String> {
+    let url = tauri::WebviewUrl::App("index.html".into());
+    let nav_app = app.clone();
+    let window = tauri::webview::WebviewWindowBuilder::new(app, label, url)
+        .title("Untitled")
+        .inner_size(900.0, 700.0)
+        // Windows stay on the app (#129, ADR-007); the page opens links.
+        .on_navigation(move |url| crate::navigation::allow_navigation(&nav_app, url))
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build()
+        .map_err(|e| format!("Failed to create window: {}", e))?;
+    let _ = window.set_focus();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -227,7 +247,7 @@ mod tests {
     #[test]
     fn register_and_remove_window() {
         let mgr = WindowManager::default();
-        mgr.register("win-0");
+        mgr.register("win-0", None);
         assert!(mgr.get_state("win-0", |_| ()).is_some());
 
         mgr.remove("win-0");
@@ -244,9 +264,8 @@ mod tests {
     #[test]
     fn find_by_path_returns_matching_label() {
         let mgr = WindowManager::default();
-        mgr.register("win-0");
         let target = PathBuf::from("/docs/test.md");
-        mgr.set_file_path("win-0", Some(target.clone()));
+        mgr.register("win-0", Some(target.clone()));
 
         assert_eq!(mgr.find_by_path(&target), Some("win-0".to_string()));
         assert_eq!(mgr.find_by_path(&PathBuf::from("/other.md")), None);
@@ -259,7 +278,7 @@ mod tests {
         std::fs::write(&file, "").unwrap();
 
         let mgr = WindowManager::default();
-        mgr.register("win-0");
+        mgr.register("win-0", None);
         let app = tauri::test::mock_app();
         mgr.watch_and_track("win-0", &file, app.handle().clone())
             .unwrap();
@@ -281,7 +300,7 @@ mod tests {
         std::fs::write(&second, "").unwrap();
 
         let mgr = WindowManager::default();
-        mgr.register("win-0");
+        mgr.register("win-0", None);
         let app = tauri::test::mock_app();
         mgr.watch_and_track("win-0", &first, app.handle().clone())
             .unwrap();
@@ -309,7 +328,7 @@ mod tests {
     #[test]
     fn watch_and_track_failure_leaves_mapping_untouched() {
         let mgr = WindowManager::default();
-        mgr.register("win-0");
+        mgr.register("win-0", None);
         let app = tauri::test::mock_app();
 
         let missing = PathBuf::from("/nonexistent/missing.md");
@@ -322,10 +341,9 @@ mod tests {
     #[test]
     fn release_unfulfilled_claim_clears_unwatched_claim() {
         let mgr = WindowManager::default();
-        mgr.register("win-0");
         let path = PathBuf::from("/docs/claimed.md");
-        // Pre-claim with no live watcher, as create_window does.
-        mgr.set_file_path("win-0", Some(path.clone()));
+        // Pre-claim with no live watcher, as open_window does.
+        mgr.register("win-0", Some(path.clone()));
 
         mgr.release_unfulfilled_claim("win-0", &path);
 
@@ -339,7 +357,7 @@ mod tests {
         std::fs::write(&file, "").unwrap();
 
         let mgr = WindowManager::default();
-        mgr.register("win-0");
+        mgr.register("win-0", None);
         let app = tauri::test::mock_app();
         mgr.watch_and_track("win-0", &file, app.handle().clone())
             .unwrap();
@@ -348,6 +366,32 @@ mod tests {
         mgr.release_unfulfilled_claim("win-0", &file);
 
         assert_eq!(mgr.find_by_path(&file), Some("win-0".to_string()));
+    }
+
+    #[test]
+    fn open_window_claims_its_file_before_the_page_loads() {
+        let app = tauri::test::mock_app();
+        let mgr = WindowManager::default();
+        let path = PathBuf::from("/docs/new.md");
+
+        let label = mgr.open_window(app.handle(), Some(path.clone())).unwrap();
+
+        assert!(app.get_webview_window(&label).is_some());
+        assert_eq!(mgr.find_by_path(&path), Some(label));
+    }
+
+    #[test]
+    fn failed_open_window_unregisters() {
+        let app = tauri::test::mock_app();
+        let mgr = WindowManager::default();
+        // Take the label open_window will pick, so its build fails.
+        build_window(app.handle(), "window-0").unwrap();
+        let path = PathBuf::from("/docs/new.md");
+
+        assert!(mgr.open_window(app.handle(), Some(path.clone())).is_err());
+
+        assert_eq!(mgr.window_count(), 0);
+        assert_eq!(mgr.find_by_path(&path), None);
     }
 
     #[test]
@@ -360,8 +404,8 @@ mod tests {
     fn window_count() {
         let mgr = WindowManager::default();
         assert_eq!(mgr.window_count(), 0);
-        mgr.register("a");
-        mgr.register("b");
+        mgr.register("a", None);
+        mgr.register("b", None);
         assert_eq!(mgr.window_count(), 2);
         mgr.remove("a");
         assert_eq!(mgr.window_count(), 1);

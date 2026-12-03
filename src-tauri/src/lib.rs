@@ -59,35 +59,30 @@ pub(crate) fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
-pub(crate) fn open_or_focus_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+/// Show each file: focus the window that has it open, fill a blank window,
+/// or open a new one; with no files, open a blank window. Paths must be
+/// canonical, the form windows record theirs in.
+pub(crate) fn open_or_focus_paths<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    paths: Vec<PathBuf>,
+) {
     let manager = app.state::<window_manager::WindowManager>();
 
     if paths.is_empty() {
-        let label = manager.next_label();
-        if window_manager::WindowManager::build_window(app, &label).is_ok() {
-            manager.register(&label);
-        }
+        let _ = manager.open_window(app, None);
         return;
     }
 
     for path in paths {
-        let canonical = match path.canonicalize() {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-
-        if let Some(existing_label) = manager.find_by_path(&canonical) {
-            if let Some(win) = app.get_webview_window(&existing_label) {
-                let _ = win.set_focus();
-            }
+        if window_manager::focus_window_for_path(app, &path).is_some() {
             continue;
         }
 
         // Reuse a blank window if one exists (e.g., setup created one before
         // macOS Opened event arrived with the file path)
         if let Some(blank_label) = manager.find_blank() {
-            let path_str = canonical.to_string_lossy().into_owned();
-            manager.set_file_path(&blank_label, Some(canonical));
+            let path_str = path.to_string_lossy().into_owned();
+            manager.set_file_path(&blank_label, path);
             if let Some(win) = app.get_webview_window(&blank_label) {
                 let _ = win.set_focus();
                 // Tell the already-loaded frontend to open the file.
@@ -97,12 +92,24 @@ pub(crate) fn open_or_focus_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
             continue;
         }
 
-        let label = manager.next_label();
-        if window_manager::WindowManager::build_window(app, &label).is_ok() {
-            manager.register(&label);
-            manager.set_file_path(&label, Some(canonical));
-        }
+        let _ = manager.open_window(app, Some(path));
     }
+}
+
+/// Open files that arrive from outside the app: Finder, or a second launch.
+/// `resolve` finds them on disk, which can stall on a slow or network
+/// volume, so it runs off the event loop (#119); the windows then open on
+/// the main thread with the rest of the window bookkeeping.
+fn open_external_paths(
+    app: &tauri::AppHandle,
+    resolve: impl FnOnce() -> Vec<PathBuf> + Send + 'static,
+) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths = resolve();
+        let main = app.clone();
+        let _ = app.run_on_main_thread(move || open_or_focus_paths(&main, paths));
+    });
 }
 
 pub fn run() {
@@ -112,7 +119,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            open_or_focus_paths(app, cli_paths(argv, Path::new(&cwd)));
+            open_external_paths(app, move || cli_paths(argv, Path::new(&cwd)));
         }))
         .invoke_handler(tauri::generate_handler![
             commands::open_document,
@@ -145,7 +152,9 @@ pub fn run() {
                 // to MainEventsCleared to give Opened a chance to fire first.
                 // On other platforms, create the blank window immediately.
                 #[cfg(not(target_os = "macos"))]
-                open_or_focus_paths(app.handle(), vec![]);
+                let _ = app
+                    .state::<window_manager::WindowManager>()
+                    .open_window(app.handle(), None);
             }
 
             Ok(())
@@ -159,11 +168,11 @@ pub fn run() {
                     #[cfg(target_os = "macos")]
                     tauri::RunEvent::Opened { urls } => {
                         needs_initial_window = false;
-                        let paths: Vec<PathBuf> = urls
-                            .iter()
-                            .filter_map(|url| url.to_file_path().ok())
-                            .collect();
-                        open_or_focus_paths(app, paths);
+                        open_external_paths(app, move || {
+                            urls.iter()
+                                .filter_map(|url| url.to_file_path().ok()?.canonicalize().ok())
+                                .collect()
+                        });
                     }
                     tauri::RunEvent::MainEventsCleared if needs_initial_window => {
                         // After the first batch of events, if no window was created
@@ -171,7 +180,7 @@ pub fn run() {
                         needs_initial_window = false;
                         let manager = app.state::<window_manager::WindowManager>();
                         if manager.window_count() == 0 {
-                            open_or_focus_paths(app, vec![]);
+                            let _ = manager.open_window(app, None);
                         }
                     }
                     tauri::RunEvent::ExitRequested { api, code, .. } => {
@@ -191,6 +200,12 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    fn app_with_manager() -> tauri::App<tauri::test::MockRuntime> {
+        let app = tauri::test::mock_app();
+        app.manage(window_manager::WindowManager::default());
+        app
+    }
+
     // #138: the menu's Quit and the webview's Cmd+Q both come here; every
     // window must get exactly one chance to save or prompt.
     #[test]
@@ -199,11 +214,10 @@ mod tests {
         use std::sync::Arc;
         use tauri::Listener;
 
-        let app = tauri::test::mock_app();
-        app.manage(window_manager::WindowManager::default());
+        let app = app_with_manager();
         let manager = app.state::<window_manager::WindowManager>();
-        manager.register("window-0");
-        manager.register("window-1");
+        manager.register("window-0", None);
+        manager.register("window-1", None);
 
         let asked = Arc::new(AtomicUsize::new(0));
         let counter = asked.clone();
@@ -213,6 +227,45 @@ mod tests {
 
         request_quit(app.handle());
         assert_eq!(asked.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn opening_an_open_file_focuses_its_window() {
+        let app = app_with_manager();
+        let path = PathBuf::from("/docs/a.md");
+
+        open_or_focus_paths(app.handle(), vec![path.clone()]);
+        open_or_focus_paths(app.handle(), vec![path.clone()]);
+
+        let manager = app.state::<window_manager::WindowManager>();
+        assert_eq!(manager.window_count(), 1);
+        assert!(manager.find_by_path(&path).is_some());
+    }
+
+    #[test]
+    fn a_blank_window_takes_the_next_file() {
+        let app = app_with_manager();
+        let manager = app.state::<window_manager::WindowManager>();
+        open_or_focus_paths(app.handle(), vec![]);
+        let blank = manager.find_blank().unwrap();
+
+        let path = PathBuf::from("/docs/a.md");
+        open_or_focus_paths(app.handle(), vec![path.clone()]);
+
+        assert_eq!(manager.window_count(), 1);
+        assert_eq!(manager.find_by_path(&path), Some(blank));
+    }
+
+    #[test]
+    fn each_new_file_gets_its_own_window() {
+        let app = app_with_manager();
+        let (a, b) = (PathBuf::from("/docs/a.md"), PathBuf::from("/docs/b.md"));
+
+        open_or_focus_paths(app.handle(), vec![a.clone(), b.clone()]);
+
+        let manager = app.state::<window_manager::WindowManager>();
+        assert_eq!(manager.window_count(), 2);
+        assert_ne!(manager.find_by_path(&a), manager.find_by_path(&b));
     }
 
     fn dir_with(name: &str) -> (tempfile::TempDir, PathBuf) {

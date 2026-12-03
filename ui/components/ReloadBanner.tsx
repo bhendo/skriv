@@ -10,45 +10,13 @@ export const ReloadBanner: FC<ReloadBannerProps> = ({ visible, onReload, onDismi
   if (!visible) return null;
 
   return (
-    <div
-      style={{
-        padding: "8px 16px",
-        backgroundColor: "var(--skriv-color-surface-low)",
-        borderBottom: "1px solid var(--skriv-color-outline)",
-        color: "var(--skriv-color-on-surface)",
-        fontSize: 13,
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-      }}
-    >
+    <div className="banner">
       <span>File changed on disk.</span>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button
-          onClick={onReload}
-          style={{
-            background: "none",
-            border: "1px solid currentColor",
-            borderRadius: 4,
-            cursor: "pointer",
-            color: "inherit",
-            fontSize: 12,
-            padding: "2px 8px",
-          }}
-        >
+      <div className="banner-actions">
+        <button className="banner-action" onClick={onReload}>
           Reload
         </button>
-        <button
-          onClick={onDismiss}
-          aria-label="Dismiss"
-          style={{
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            color: "inherit",
-            fontSize: 16,
-          }}
-        >
+        <button className="icon-btn" onClick={onDismiss} aria-label="Dismiss">
           &#x2715;
         </button>
       </div>
