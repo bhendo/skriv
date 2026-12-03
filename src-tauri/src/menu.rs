@@ -51,6 +51,14 @@ fn emit_to_focused(app: &tauri::AppHandle, event: &str) {
 pub fn init(app: &tauri::App) -> tauri::Result<()> {
     let handle = app.handle();
 
+    // Not the predefined Quit: on macOS that sends terminate: straight to
+    // NSApplication, and tao has no applicationShouldTerminate hook, so the
+    // app exited without asking any window to save (#138).
+    let quit = accel(
+        MenuItemBuilder::with_id("quit", "Quit Skriv"),
+        "CmdOrCtrl+Q",
+    )
+    .build(handle)?;
     let app_menu = SubmenuBuilder::new(handle, "Skriv")
         .about(None)
         .separator()
@@ -60,7 +68,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
         .hide_others()
         .show_all()
         .separator()
-        .quit()
+        .item(&quit)
         .build()?;
 
     let new_window = accel(
@@ -168,6 +176,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     app.on_menu_event(|app, event| match event.id().as_ref() {
         // New Window needs no frontend state — go straight to window creation.
         "new-window" => crate::open_or_focus_paths(app, vec![]),
+        "quit" => crate::request_quit(app),
         "open" => emit_to_focused(app, "menu-open"),
         "save" => emit_to_focused(app, "menu-save"),
         "save-as" => emit_to_focused(app, "menu-save-as"),

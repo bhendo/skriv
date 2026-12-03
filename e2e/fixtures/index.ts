@@ -34,7 +34,12 @@ export async function getMockWrites(page: Page): Promise<MockWrite[]> {
   return page.evaluate(() => window.__TAURI_MOCK_WRITES__ ?? []);
 }
 
-/** File dialogs the app opened, in order. */
+/** Whether the app asked to close this window (close_window). */
+export async function windowClosed(page: Page): Promise<boolean> {
+  return page.evaluate(() => window.__TAURI_MOCK_CLOSED__ ?? false);
+}
+
+/** Dialogs the app showed, in order. */
 export async function getDialogs(page: Page): Promise<MockDialog[]> {
   return page.evaluate(() => window.__TAURI_MOCK_DIALOGS__ ?? []);
 }

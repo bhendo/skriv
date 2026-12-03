@@ -186,6 +186,12 @@ pub async fn get_recent_files(app_handle: tauri::AppHandle) -> Result<Vec<String
     blocking_io(move || Ok(app_handle.state::<crate::recents::RecentsStore>().list())).await
 }
 
+/// Cmd+Q from the webview, which claims the chord before the menu does.
+#[tauri::command]
+pub fn quit_app(app_handle: tauri::AppHandle) {
+    crate::request_quit(&app_handle);
+}
+
 #[tauri::command]
 pub async fn create_window(
     path: Option<String>,

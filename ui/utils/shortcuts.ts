@@ -81,6 +81,16 @@ const REGISTRY = [
     menu: "event",
   },
   {
+    // Native: Rust asks every window to close (save or prompt) before
+    // exiting. The webview claims the chord first on macOS, so its handler
+    // goes through the same path (#138).
+    id: "quit",
+    group: "File",
+    label: "Quit Skriv",
+    chord: "CmdOrCtrl+Q",
+    menu: "native",
+  },
+  {
     id: "find",
     group: "Search",
     label: "Find…",
