@@ -54,35 +54,36 @@ async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
   );
 }
 
-// The mermaid library itself (Vite's pre-bundled dependency), not ui/mermaid/.
-const MERMAID_LIBRARY = /\/\.vite\/deps\/mermaid\b/;
+// The diagram libraries themselves (Vite's pre-bundled dependencies), not ui/mermaid/.
+const DIAGRAM_LIBRARY = /\/\.vite\/deps\/(mermaid|panzoom)\b/;
 
-test.describe("Mermaid loading (#118)", () => {
-  /** Load `fileContent` and return the mermaid library requests seen so far. */
+test.describe("Mermaid loading (#118, #143)", () => {
+  /** Load `fileContent`; the returned set fills with the diagram libraries it requests. */
   async function libraryRequests(
     page: Page,
     loadApp: (config: TauriMockConfig) => Promise<void>,
     fileContent: string
   ) {
-    const requests: string[] = [];
+    const requested = new Set<string>();
     page.on("request", (r) => {
-      if (MERMAID_LIBRARY.test(r.url())) requests.push(r.url());
+      const library = DIAGRAM_LIBRARY.exec(r.url())?.[1];
+      if (library) requested.add(library);
     });
     await loadApp({ openedFile: "/tmp/test.md", fileContent });
-    return requests;
+    return requested;
   }
 
-  test("a document without diagrams never loads mermaid", async ({ page, loadApp }) => {
-    const requests = await libraryRequests(page, loadApp, JS_CODE_BLOCK);
+  test("a document without diagrams never loads mermaid or panzoom", async ({ page, loadApp }) => {
+    const requested = await libraryRequests(page, loadApp, JS_CODE_BLOCK);
     await expect(page.locator(".cm-content")).toContainText("console.log");
-    expect(requests).toEqual([]);
+    expect([...requested]).toEqual([]);
   });
 
-  // Proves the check above would see the load if it happened.
-  test("a document with a diagram loads mermaid", async ({ page, loadApp }) => {
-    const requests = await libraryRequests(page, loadApp, MERMAID_CONTENT);
+  // Proves the check above would see the loads if they happened.
+  test("a document with a diagram loads mermaid and panzoom", async ({ page, loadApp }) => {
+    const requested = await libraryRequests(page, loadApp, MERMAID_CONTENT);
     await expect(page.locator(".cm-mermaid-block svg")).toBeVisible({ timeout: 10_000 });
-    expect(requests).not.toEqual([]);
+    expect([...requested].sort()).toEqual(["mermaid", "panzoom"]);
   });
 
   test("diagrams re-render when the system theme changes", async ({ page, loadApp }) => {

@@ -12,6 +12,7 @@ import {
   computeDiagramCenter,
   computeTransformForContainer,
   createPanZoomWithTransform,
+  loadPanZoom,
   panZoomControls,
   toolbarButton,
 } from "./panzoom";
@@ -185,7 +186,10 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
 
     const id = nextDiagramId();
     try {
-      const mermaid = await loadMermaid();
+      // Every SVG this surface shows (fresh, cached, or the last good one)
+      // comes from a render that got past here, so panzoom is loaded by the
+      // time attachPanZoom or the overlay needs it.
+      const [mermaid] = await Promise.all([loadMermaid(), loadPanZoom()]);
       if (disposed || lastRenderedContent !== source) return; // superseded
       const { svg } = await mermaid.render(id, source);
       if (disposed || lastRenderedContent !== source) return; // superseded
