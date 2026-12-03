@@ -35,16 +35,16 @@ const EMPTY_STATE: FileState = {
 
 export function useFile() {
   const [fileState, setFileState] = useState<FileState>(EMPTY_STATE);
+  // The document's path and version as of the last finished command; queued
+  // commands read them when they run, not when they were issued.
   const pathRef = useRef<string | null>(null);
+  const docVersionRef = useRef(0);
   // Counts every edit; a save only clears isModified when no edit landed
   // after it captured the document.
   const changeGenRef = useRef(0);
-  // Mirrors fileState.docVersion for async guards: a save that resolves
-  // after the document was replaced must not touch state at all.
-  const docVersionRef = useRef(0);
-  // The window's document commands run one at a time, in the order issued.
-  // The backend runs them on a thread pool (#119), so a Cmd+S during an
-  // in-flight auto-save could otherwise land first and then be overwritten
+  // The window's document commands run whole, one at a time, in the order
+  // issued. The backend runs them on a thread pool (#119), so a Cmd+S during
+  // an in-flight auto-save could otherwise land first and then be overwritten
   // with the older text, and two opens could finish in either order.
   const queueRef = useRef(serialQueue());
 
@@ -52,49 +52,57 @@ export function useFile() {
     setFileState((prev) => ({ ...prev, error: null }));
   }, []);
 
-  const openDocument = useCallback(async (path: string, recordRecent: boolean) => {
-    try {
-      // One command reads, watches, and updates backend window state
-      // atomically — a partial failure leaves the previous document intact.
-      const content = await queueRef.current(() =>
-        invoke<string>("open_document", { path, recordRecent })
-      );
-      pathRef.current = path;
-      const docVersion = ++docVersionRef.current;
-      setFileState({
-        path,
-        content,
-        docVersion,
-        isModified: false,
-        error: null,
-      });
-    } catch (e) {
-      setFileState((prev) => ({
-        ...prev,
-        error: `Failed to open file: ${e}`,
-      }));
-    }
-  }, []);
+  /** Open the document at the path `target` names when the command runs. */
+  const openDocument = useCallback(
+    (target: () => string | null, recordRecent: boolean) =>
+      queueRef.current(async () => {
+        const path = target();
+        if (!path) return;
+        try {
+          // One command reads, watches, and updates backend window state
+          // atomically — a partial failure leaves the previous document intact.
+          const content = await invoke<string>("open_document", { path, recordRecent });
+          pathRef.current = path;
+          const docVersion = ++docVersionRef.current;
+          setFileState({ path, content, docVersion, isModified: false, error: null });
+        } catch (e) {
+          setFileState((prev) => ({ ...prev, error: `Failed to open file: ${e}` }));
+        }
+      }),
+    []
+  );
 
-  const openFile = useCallback((path: string) => openDocument(path, true), [openDocument]);
+  const openFile = useCallback((path: string) => openDocument(() => path, true), [openDocument]);
 
-  // Re-reads the already-open file (external change); not a user open, so it
-  // must not touch the recents list.
-  const reloadFile = useCallback((path: string) => openDocument(path, false), [openDocument]);
+  // Re-reads the open file (external change) wherever it lives by then, so a
+  // change noticed during a Save As reloads the new path. Not a user open,
+  // so it must not touch the recents list.
+  const reloadFile = useCallback(() => openDocument(() => pathRef.current, false), [openDocument]);
 
-  const saveFile = useCallback(async (content: string) => {
-    const path = pathRef.current;
-    if (!path) return false;
+  /**
+   * Write `content` to the document's path when the write runs, or to
+   * `saveAsPath` (Save As, which moves the document there; docVersion stays,
+   * so editors keep their buffer, selection, and undo history). Resolves
+   * false when nothing was written.
+   */
+  const writeDocument = useCallback((content: string, saveAsPath?: string) => {
     const gen = changeGenRef.current;
     const version = docVersionRef.current;
-    try {
-      await queueRef.current(() => invoke("write_file", { path, content }));
-      // Document replaced while the write was in flight: the write itself
-      // succeeded, but its state (content echo, isModified, errors) belongs
-      // to the document that is no longer open.
-      if (docVersionRef.current !== version) return true;
+    return queueRef.current(async () => {
+      // Replaced while queued: the text belongs to a document that is gone.
+      if (docVersionRef.current !== version) return false;
+      const path = saveAsPath ?? pathRef.current;
+      if (!path) return false;
+      try {
+        await invoke(saveAsPath ? "write_new_file" : "write_file", { path, content });
+      } catch (e) {
+        setFileState((prev) => ({ ...prev, error: `Failed to save file: ${e}` }));
+        return false;
+      }
+      pathRef.current = path;
       setFileState((prev) => ({
         ...prev,
+        path,
         // Editors ignore this echo (they reset on docVersion only); it keeps
         // `content` — the document an editor mounts with when it has no
         // handoff — no staler than the last save.
@@ -105,42 +113,14 @@ export function useFile() {
         error: null,
       }));
       return true;
-    } catch (e) {
-      if (docVersionRef.current !== version) return false;
-      setFileState((prev) => ({
-        ...prev,
-        error: `Failed to save file: ${e}`,
-      }));
-      return false;
-    }
+    });
   }, []);
 
-  const saveNewFile = useCallback(async (path: string, content: string) => {
-    const gen = changeGenRef.current;
-    const version = docVersionRef.current;
-    try {
-      await queueRef.current(() => invoke("write_new_file", { path, content }));
-      if (docVersionRef.current !== version) return true;
-      pathRef.current = path;
-      // Same document under a new path — docVersion stays, so editors keep
-      // their buffer, selection, and undo history.
-      setFileState((prev) => ({
-        ...prev,
-        path,
-        content,
-        isModified: changeGenRef.current !== gen,
-        error: null,
-      }));
-      return true;
-    } catch (e) {
-      if (docVersionRef.current !== version) return false;
-      setFileState((prev) => ({
-        ...prev,
-        error: `Failed to save file: ${e}`,
-      }));
-      return false;
-    }
-  }, []);
+  const saveFile = useCallback((content: string) => writeDocument(content), [writeDocument]);
+  const saveNewFile = useCallback(
+    (path: string, content: string) => writeDocument(content, path),
+    [writeDocument]
+  );
 
   const markModified = useCallback(() => {
     changeGenRef.current++;

@@ -95,10 +95,10 @@ test.describe("Outline", () => {
     await page.keyboard.press(`${MOD}+m`);
     await expect(page.locator(".source-editor .cm-content")).toBeVisible();
 
-    await page.evaluate(() => {
-      const scroller = document.querySelector(".source-editor .cm-scroller");
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
+    // A wheel, not a scrollTop write: the new editor holds its carried-over
+    // scroll position for a few frames, and only user input ends that hold.
+    await page.locator(".source-editor .cm-scroller").hover();
+    await page.mouse.wheel(0, 100_000);
     await expect(active).toHaveText("Section 8");
   });
 

@@ -1,8 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { promptUnsavedChanges } from "../utils/unsavedChanges";
-import { useLatestRef } from "./useLatestRef";
+import { useWindowEvent } from "./useWindowEvent";
 
 interface UseWindowCloseOptions {
   isModified: boolean;
@@ -17,19 +17,13 @@ interface UseWindowCloseOptions {
 }
 
 export function useWindowClose({ isModified, onSave, shouldAutoSave }: UseWindowCloseOptions) {
-  const isModifiedRef = useLatestRef(isModified);
-  const onSaveRef = useLatestRef(onSave);
-  const shouldAutoSaveRef = useLatestRef(shouldAutoSave);
-
-  // Stable (deps are refs), so the mount-only listener effects can depend on
-  // it without re-subscribing.
-  const handleCloseRequest = useCallback(async () => {
-    if (!isModifiedRef.current) {
+  const handleCloseRequest = async () => {
+    if (!isModified) {
       await invoke("close_window");
       return;
     }
 
-    if (shouldAutoSaveRef.current() && (await onSaveRef.current())) {
+    if (shouldAutoSave() && (await onSave())) {
       await invoke("close_window");
       return;
     }
@@ -38,34 +32,25 @@ export function useWindowClose({ isModified, onSave, shouldAutoSave }: UseWindow
     if (choice === "save") {
       // Only close when the save went through — a cancelled Save As or a
       // write failure must keep the window (and its content) alive.
-      if (await onSaveRef.current()) {
+      if (await onSave()) {
         await invoke("close_window");
       }
     } else if (choice === "dont-save") {
       await invoke("close_window");
     }
     // "cancel" or dialog dismissed → do nothing, keep window open
-  }, [isModifiedRef, onSaveRef, shouldAutoSaveRef]);
+  };
 
+  const onCloseRequested = useEffectEvent(handleCloseRequest);
   useEffect(() => {
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       // Always prevent native close — we manage it via close_window command
       event.preventDefault();
-      await handleCloseRequest();
+      await onCloseRequested();
     });
+    return () => void unlisten.then((fn) => fn());
+  }, []);
 
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [handleCloseRequest]);
-
-  useEffect(() => {
-    // Window-scoped: the backend emits quit-requested per window label; a
-    // global listen() would fire once per open window.
-    const unlisten = getCurrentWindow().listen("quit-requested", handleCloseRequest);
-
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [handleCloseRequest]);
+  // On quit, the backend sends this to every window.
+  useWindowEvent("quit-requested", handleCloseRequest);
 }
