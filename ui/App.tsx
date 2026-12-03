@@ -1,9 +1,7 @@
 import { useEffect, useCallback, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { EditorView } from "@codemirror/view";
-import { homeDir } from "@tauri-apps/api/path";
 import { LivePreviewEditor } from "./components/LivePreviewEditor";
 import { SourceEditor } from "./components/SourceEditor";
 import { SearchBar } from "./components/SearchBar";
@@ -13,15 +11,18 @@ import { ShortcutCheatsheet } from "./components/ShortcutCheatsheet";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarToggle } from "./components/SidebarToggle";
 import { useAutoSave } from "./hooks/useAutoSave";
+import { useDocumentLifecycle } from "./hooks/useDocumentLifecycle";
 import { useFile } from "./hooks/useFile";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { useLatestRef } from "./hooks/useLatestRef";
 import { useMenuEvents } from "./hooks/useMenuEvents";
 import { useSearch } from "./hooks/useSearch";
 import { useToc } from "./hooks/useToc";
 import { useWindowClose } from "./hooks/useWindowClose";
+import { useWindowTitle } from "./hooks/useWindowTitle";
 import { loadAutoSavePref, storeAutoSavePref } from "./utils/autoSavePref";
 import { promptUnsavedChanges } from "./utils/unsavedChanges";
-import { parentDirFromPath, windowTitle } from "./utils/path";
+import { parentDirFromPath } from "./utils/path";
 import type { ShortcutHandlers } from "./utils/shortcuts";
 import { captureEditorPosition } from "./utils/editorPosition";
 import type { EditorPosition } from "./utils/editorPosition";
@@ -51,7 +52,6 @@ function App() {
     saveNewFile,
   } = useFile();
 
-  const [showReloadBanner, setShowReloadBanner] = useState(false);
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("files");
@@ -61,23 +61,18 @@ function App() {
   // never pair with a document it wasn't captured from. The mounting editor
   // applies it, not an App effect: StrictMode's dev remount rebuilds the view
   // after parent effects have run, which would silently discard the restore.
-  // Stamped with the docVersion it was captured under and discarded in render
-  // when the shell has since replaced the document — the effect that clears it
-  // runs after child effects, too late to stop a stale handoff being applied.
+  // Stamped with the docVersion it was captured under and ignored in render
+  // once the shell has replaced the document (an open or reload keeps source
+  // mode, so the editor stays mounted and swaps its own buffer); the next
+  // toggle overwrites it.
   const [editorHandoff, setEditorHandoff] = useState<{
     markdown: string;
     position: EditorPosition;
     docVersion: number;
   } | null>(null);
   const handoff = editorHandoff?.docVersion === docVersion ? editorHandoff : null;
-  const isModifiedRef = useRef(isModified);
-  useEffect(() => {
-    isModifiedRef.current = isModified;
-  }, [isModified]);
-  const pathRef = useRef(path);
-  useEffect(() => {
-    pathRef.current = path;
-  }, [path]);
+  const isModifiedRef = useLatestRef(isModified);
+  const pathRef = useLatestRef(path);
 
   const {
     headings,
@@ -103,7 +98,7 @@ function App() {
       if (!selected) return false;
       return saveNewFile(selected, md);
     },
-    [getView, saveNewFile]
+    [getView, pathRef, saveNewFile]
   );
 
   const handleSave = useCallback(async (): Promise<boolean> => {
@@ -151,7 +146,7 @@ function App() {
       // Current window has a file — open in a new window
       await invoke("create_window", { path: selected });
     }
-  }, [openFile]);
+  }, [openFile, pathRef]);
 
   const handleOpenInPlace = useCallback(
     async (nextPath: string) => {
@@ -170,7 +165,7 @@ function App() {
 
       await openFile(nextPath);
     },
-    [handleSave, openFile]
+    [handleSave, isModifiedRef, openFile, pathRef]
   );
 
   const handleToggleSidebar = useCallback(() => {
@@ -268,73 +263,19 @@ function App() {
     pushAutoSaveMenuState();
   }, []);
 
-  useEffect(() => {
-    invoke<string | null>("get_opened_file").then((filePath) => {
-      if (filePath) {
-        openFile(filePath);
-      }
-    });
-  }, [openFile]);
+  const { showReloadBanner, reload, dismissReloadBanner } = useDocumentLifecycle({
+    isModified,
+    docVersion,
+    openFile,
+    reloadFile,
+  });
 
-  useEffect(() => {
-    // Window-scoped listen: the backend targets this window's label, and a
-    // global listen() would receive every window's file-opened events.
-    const unlisten = getCurrentWindow().listen<string>("file-opened", (event) => {
-      openFile(event.payload);
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [openFile]);
-
-  // null until resolved (or forever outside Tauri, e.g. e2e in a browser);
-  // windowTitle then shows the unabbreviated directory.
-  const [home, setHome] = useState<string | null>(null);
-  useEffect(() => {
-    homeDir().then(setHome, () => {});
-  }, []);
-
-  useEffect(() => {
-    getCurrentWindow().setTitle(windowTitle(path, home, isModified));
-  }, [path, home, isModified]);
-
-  useEffect(() => {
-    const unlisten = getCurrentWindow().listen("file-changed", () => {
-      if (isModifiedRef.current) {
-        setShowReloadBanner(true);
-      } else {
-        if (path) reloadFile(path);
-      }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [path, reloadFile]);
-
-  // Shell replaced the document (open/reload). Keyed on docVersion, not
-  // content: a save echoes content back through state, and resetting here on
-  // save kicked source mode back to live preview on every Cmd+S (worse under
-  // auto-save). Source mode is a user choice, so reloads keep it; the sync
-  // effects inside the editors swap the buffer. The render-time `handoff`
-  // guard is what invalidates a stale handoff; clearing it here only frees
-  // the old document string it holds.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing banner visibility with file state
-    setShowReloadBanner(false);
-    setEditorHandoff(null);
-  }, [docVersion]);
+  useWindowTitle(path, isModified);
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
       <ErrorBanner message={error} onDismiss={clearError} />
-      <ReloadBanner
-        visible={showReloadBanner}
-        onReload={() => {
-          setShowReloadBanner(false);
-          if (path) reloadFile(path);
-        }}
-        onDismiss={() => setShowReloadBanner(false)}
-      />
+      <ReloadBanner visible={showReloadBanner} onReload={reload} onDismiss={dismissReloadBanner} />
       {showCheatsheet && <ShortcutCheatsheet onClose={() => setShowCheatsheet(false)} />}
       <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
         <SidebarToggle visible={sidebarVisible} onToggle={handleToggleSidebar} />

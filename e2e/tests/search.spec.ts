@@ -1,4 +1,4 @@
-import { test, expect, MOD, emitEvent, setMockFile } from "../fixtures";
+import { test, expect, MOD, changeFileOnDisk } from "../fixtures";
 import type { Page } from "@playwright/test";
 
 const SEARCH_CONTENT = `# Document Title
@@ -323,8 +323,7 @@ test.describe("Document search (Cmd+F)", () => {
     await expect(page.locator(".search-count")).toContainText("/3", { timeout: 3_000 });
 
     // An external edit to a clean document reloads it in place.
-    await setMockFile(page, "/tmp/test.md", `${SEARCH_CONTENT}\nAdded elsewhere: hello.\n`);
-    await emitEvent(page, "file-changed");
+    await changeFileOnDisk(page, "/tmp/test.md", `${SEARCH_CONTENT}\nAdded elsewhere: hello.\n`);
     await expect(page.locator(".live-preview-editor")).toContainText("Added elsewhere");
 
     await expectLiveSearch(page, ".live-preview-editor", 4);

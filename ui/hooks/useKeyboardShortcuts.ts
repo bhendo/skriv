@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { matchShortcut, type ShortcutHandlers } from "../utils/shortcuts";
+import { useEffect, useEffectEvent } from "react";
+import { matchShortcut, type ShortcutHandlers, type ShortcutId } from "../utils/shortcuts";
 
 /**
  * Global keydown dispatch for the shortcut registry (ui/utils/shortcuts.ts).
@@ -8,17 +8,14 @@ import { matchShortcut, type ShortcutHandlers } from "../utils/shortcuts";
  * (see src-tauri/src/menu.rs).
  */
 export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
-  const ref = useRef(handlers);
-  useEffect(() => {
-    ref.current = handlers;
-  });
+  const runShortcut = useEffectEvent((id: ShortcutId) => handlers[id]());
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const id = matchShortcut(e);
       if (id) {
         e.preventDefault();
-        ref.current[id]();
+        runShortcut(id);
       }
     };
 

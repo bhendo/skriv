@@ -39,14 +39,20 @@ export async function getDialogs(page: Page): Promise<MockDialog[]> {
   return page.evaluate(() => window.__TAURI_MOCK_DIALOGS__ ?? []);
 }
 
-/** Change a file on the mock disk, as an external editor would. */
-export async function setMockFile(page: Page, path: string, content: string): Promise<void> {
+/** Rewrite a file on the mock disk, as another app would, and tell the window. */
+export async function changeFileOnDisk(page: Page, path: string, content: string): Promise<void> {
   await page.evaluate(
     ([p, c]) => {
       window.__TAURI_MOCK_FILES__![p] = c;
     },
     [path, content]
   );
+  await emitEvent(page, "file-changed");
+}
+
+/** Turn auto-save off for the next page load (call before loadApp). */
+export async function disableAutoSave(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("skriv:auto-save", "0"));
 }
 
 /** Deliver a backend event (e.g. "file-changed") to the page's listeners. */

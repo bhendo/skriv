@@ -1,4 +1,4 @@
-import { test, expect, MOD, getMockWrites, waitForWrite } from "../fixtures";
+import { test, expect, MOD, disableAutoSave, getMockWrites, waitForWrite } from "../fixtures";
 
 // Auto-save debounce is 1s (AUTO_SAVE_DEBOUNCE_MS); waitForWrite polls with a
 // comfortable multiple so slow CI never flakes.
@@ -23,8 +23,7 @@ test.describe("Auto-save", () => {
   });
 
   test("does not save when the preference is off", async ({ page, loadApp }) => {
-    // Registered before loadApp's goto, so it runs ahead of app code.
-    await page.addInitScript(() => localStorage.setItem("skriv:auto-save", "0"));
+    await disableAutoSave(page);
     await loadApp({
       openedFile: "/tmp/test.md",
       fileContent: "Hello world\n",

@@ -46,7 +46,7 @@ describe("useFile", () => {
     const { result } = await renderWithFile("/docs/hello.md", "# Hello");
 
     invoke.mockResolvedValueOnce("# Changed");
-    await act(() => result.current.reloadFile("/docs/hello.md"));
+    await act(() => result.current.reloadFile());
 
     expect(invoke).toHaveBeenLastCalledWith("open_document", {
       path: "/docs/hello.md",
@@ -142,7 +142,7 @@ describe("useFile", () => {
     expect(result.current.docVersion).toBe(opened);
 
     invoke.mockResolvedValueOnce("C"); // open_document (reload)
-    await act(() => result.current.reloadFile("/docs/a.md"));
+    await act(() => result.current.reloadFile());
     expect(result.current.docVersion).toBe(opened + 1);
   });
 
@@ -167,7 +167,7 @@ describe("useFile", () => {
     expect(result.current.isModified).toBe(true);
   });
 
-  it("a save queued behind an open writes the old document and leaves the new one alone", async () => {
+  it("drops a save queued behind an open: its text belongs to the old document", async () => {
     const { result } = await renderWithFile("/docs/a.md", "A");
     act(() => result.current.markModified());
 
@@ -192,11 +192,8 @@ describe("useFile", () => {
       saved = await savePromise;
     });
 
-    expect(saved).toBe(true); // the write itself landed, on the old path
-    expect(invoke).toHaveBeenLastCalledWith("write_file", {
-      path: "/docs/a.md",
-      content: "A edited",
-    });
+    expect(saved).toBe(false);
+    expect(invoke).not.toHaveBeenCalledWith("write_file", expect.anything());
     expect(result.current.path).toBe("/docs/b.md");
     expect(result.current.content).toBe("NEW");
     expect(result.current.isModified).toBe(false);
@@ -223,6 +220,54 @@ describe("useFile", () => {
     });
     expect(invoke).toHaveBeenLastCalledWith("write_file", { path: "/docs/a.md", content: "newer" });
     expect(result.current.content).toBe("newer");
+  });
+
+  it("a save queued behind Save As writes to the new path", async () => {
+    const { result } = await renderWithFile("/docs/a.md", "A");
+
+    const saveAs = deferred();
+    invoke.mockImplementationOnce(() => saveAs.promise);
+    let pending!: Promise<boolean[]>;
+    await act(async () => {
+      pending = Promise.all([
+        result.current.saveNewFile("/docs/b.md", "B"),
+        // Auto-save fires before the Save As write lands.
+        result.current.saveFile("B"),
+      ]);
+    });
+
+    await act(async () => {
+      saveAs.resolve();
+      await pending;
+    });
+    expect(invoke).toHaveBeenLastCalledWith("write_file", { path: "/docs/b.md", content: "B" });
+    expect(result.current.path).toBe("/docs/b.md");
+  });
+
+  it("a reload queued behind Save As re-reads the new path", async () => {
+    const { result } = await renderWithFile("/docs/a.md", "A");
+
+    const saveAs = deferred();
+    invoke.mockImplementationOnce(() => saveAs.promise);
+    let pending!: Promise<unknown>;
+    await act(async () => {
+      pending = Promise.all([
+        result.current.saveNewFile("/docs/b.md", "B"),
+        // An external change to a.md is noticed mid-Save As.
+        result.current.reloadFile(),
+      ]);
+    });
+
+    invoke.mockResolvedValueOnce("B on disk");
+    await act(async () => {
+      saveAs.resolve();
+      await pending;
+    });
+    expect(invoke).toHaveBeenLastCalledWith("open_document", {
+      path: "/docs/b.md",
+      recordRecent: false,
+    });
+    expect(result.current.path).toBe("/docs/b.md");
   });
 
   it("a failed command doesn't hold up the ones queued behind it", async () => {
