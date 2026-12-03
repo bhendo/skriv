@@ -6,11 +6,18 @@ export interface MockWrite {
   content: string;
 }
 
+/** A file dialog the app asked for, with the folder or file it starts at. */
+export interface MockDialog {
+  kind: "open" | "save";
+  defaultPath?: string;
+}
+
 declare global {
   // Mock globals injected into the page; scoped to the e2e tsconfig project.
   interface Window {
     __TAURI_MOCK_WRITES__?: MockWrite[];
     __TAURI_MOCK_OPENED_URLS__?: string[];
+    __TAURI_MOCK_DIALOGS__?: MockDialog[];
     __TAURI_INTERNALS__?: unknown;
     __TAURI_EVENT_PLUGIN_INTERNALS__?: unknown;
   }
@@ -68,6 +75,8 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
     window.__TAURI_MOCK_WRITES__ = writes;
     const openedUrls: string[] = [];
     window.__TAURI_MOCK_OPENED_URLS__ = openedUrls;
+    const dialogs: MockDialog[] = [];
+    window.__TAURI_MOCK_DIALOGS__ = dialogs;
 
     // --- Callback system (mirrors @tauri-apps/api/mocks) ---
     const callbacks = new Map<number, (data: unknown) => void>();
@@ -150,11 +159,16 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
           return cfg.clipboardText;
 
         // Dialog plugin
+        // File dialogs: recorded, then cancelled.
         case "plugin:dialog|open":
+        case "plugin:dialog|save": {
+          const options = args?.options as { defaultPath?: string } | undefined;
+          dialogs.push({
+            kind: cmd === "plugin:dialog|open" ? "open" : "save",
+            defaultPath: options?.defaultPath,
+          });
           return null;
-
-        case "plugin:dialog|save":
-          return null;
+        }
 
         case "plugin:dialog|message":
           return cfg.messageResponse;

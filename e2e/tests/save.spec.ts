@@ -1,4 +1,4 @@
-import { test, expect, MOD, getMockWrites } from "../fixtures";
+import { test, expect, MOD, getMockWrites, getDialogs } from "../fixtures";
 
 test.describe("Save keyboard shortcuts", () => {
   test("Cmd+S triggers write_file with editor content", async ({ page, loadApp }) => {
@@ -47,5 +47,37 @@ test.describe("Save keyboard shortcuts", () => {
     await expect(editor).toBeVisible();
     await page.keyboard.type(" still works");
     await expect(editor).toContainText("still works");
+  });
+});
+
+test.describe("File dialogs start at the open document (#134)", () => {
+  test("Save As starts at the file, Open in its folder", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/Users/test/notes/a.md", fileContent: "# A\n" });
+    await page.locator(".live-preview-editor .cm-content").click();
+
+    await page.keyboard.press(`${MOD}+Shift+s`);
+    await page.keyboard.press(`${MOD}+o`);
+
+    await expect
+      .poll(() => getDialogs(page))
+      .toEqual([
+        { kind: "save", defaultPath: "/Users/test/notes/a.md" },
+        { kind: "open", defaultPath: "/Users/test/notes" },
+      ]);
+  });
+
+  test("an untitled window keeps the system default", async ({ page, loadApp }) => {
+    await loadApp();
+    await page.locator(".live-preview-editor .cm-content").click();
+
+    await page.keyboard.press(`${MOD}+Shift+s`);
+    await page.keyboard.press(`${MOD}+o`);
+
+    await expect
+      .poll(() => getDialogs(page))
+      .toEqual([
+        { kind: "save", defaultPath: undefined },
+        { kind: "open", defaultPath: undefined },
+      ]);
   });
 });

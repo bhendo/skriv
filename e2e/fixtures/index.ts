@@ -1,5 +1,10 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import { injectTauriMock, type MockWrite, type TauriMockConfig } from "./tauri-mock";
+import {
+  injectTauriMock,
+  type MockDialog,
+  type MockWrite,
+  type TauriMockConfig,
+} from "./tauri-mock";
 
 export { expect };
 export type { TauriMockConfig };
@@ -27,6 +32,11 @@ export function headingLine(n: number): RegExp {
 
 export async function getMockWrites(page: Page): Promise<MockWrite[]> {
   return page.evaluate(() => window.__TAURI_MOCK_WRITES__ ?? []);
+}
+
+/** File dialogs the app opened, in order. */
+export async function getDialogs(page: Page): Promise<MockDialog[]> {
+  return page.evaluate(() => window.__TAURI_MOCK_DIALOGS__ ?? []);
 }
 
 /** URLs the app handed to the opener plugin, in order. */
