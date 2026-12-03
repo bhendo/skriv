@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #129: Clicking a link in a mermaid diagram navigates the app away from the document
+
+- **Status**: Completed on branch `bug/129-mermaid-link-navigation` (PR pending review)
+- **Description**: A mermaid `click X href` node renders as an SVG `<a>`; clicking it navigated the whole webview to the link, replacing the editor and any unsaved edits. Mermaid's strict mode drops `_blank`, and the opener plugin's script skips SVG anchors. Fixed in two layers (ADR-007). Rust: `build_window` installs `on_navigation`/`on_new_window` (`src-tauri/src/navigation.rs`), so only the app's own page loads and everything else is cancelled; Rust opens nothing. Page: `ui/mermaid/links.ts` cancels diagram link clicks inline and in the expand overlay; a plain click edits as before, and Mod-click opens the link (as #127 does for editor links). `openExternalUrl` moved to `ui/utils/openExternal.ts` so the mermaid core doesn't import from live-preview.
+- **URL**: https://github.com/bhendo/skriv/issues/129
+- **Notes**: Found in #127's review and reproduced with a throwaway Playwright probe. Rust unit tests cover the app-page check (production and dev origins, Windows `*.localhost` protocols, external URLs). The review pass dropped the first version's Rust-side opening of external links: it would have opened unguarded links on a plain click (against #127), and it was a third copy of the scheme list. It also switched dev detection to `tauri::is_dev()` and diagram hrefs to `SVGAElement.href.baseVal` (mermaid sets only `xlink:href`). E2E covers plain and Mod-click on a linked node, inline and in the overlay; all three fail without the page guard. The Rust guard can't run under the browser-based e2e suite, and it hasn't been exercised in the packaged app yet. panzoom reports clicks about 300 ms late (passing the mousedown), so the inline surface checks `isModClickOnLink` before activating editing.
+
 ### 2026-12-03 - #127: Clicking a link in live preview does nothing
 
 - **Status**: Completed on branch `bug/127-link-cmd-click` (PR pending review)
