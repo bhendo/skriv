@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { FORMATTING_SHORTCUTS } from "../live-preview";
+import { FORMATTING_SHORTCUTS } from "../live-preview/keymap";
 import {
   SHORTCUTS,
   displayChord,

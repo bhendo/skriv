@@ -1,5 +1,5 @@
-import type { Locator } from "@playwright/test";
-import { test, expect, MOD, getOpenedUrls } from "../fixtures";
+import type { Locator, Page } from "@playwright/test";
+import { test, expect, MOD, getOpenedUrls, type TauriMockConfig } from "../fixtures";
 
 const MERMAID_CONTENT = `# Diagram Test
 
@@ -49,6 +49,49 @@ async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
     innerBox.y + innerBox.height <= outerBox.y + outerBox.height + 1
   );
 }
+
+// The mermaid library itself (Vite's pre-bundled dependency), not ui/mermaid/.
+const MERMAID_LIBRARY = /\/\.vite\/deps\/mermaid\b/;
+
+test.describe("Mermaid loading (#118)", () => {
+  /** Load `fileContent` and return the mermaid library requests seen so far. */
+  async function libraryRequests(
+    page: Page,
+    loadApp: (config: TauriMockConfig) => Promise<void>,
+    fileContent: string
+  ) {
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (MERMAID_LIBRARY.test(r.url())) requests.push(r.url());
+    });
+    await loadApp({ openedFile: "/tmp/test.md", fileContent });
+    return requests;
+  }
+
+  test("a document without diagrams never loads mermaid", async ({ page, loadApp }) => {
+    const requests = await libraryRequests(page, loadApp, JS_CODE_BLOCK);
+    await expect(page.locator(".cm-content")).toContainText("console.log");
+    expect(requests).toEqual([]);
+  });
+
+  // Proves the check above would see the load if it happened.
+  test("a document with a diagram loads mermaid", async ({ page, loadApp }) => {
+    const requests = await libraryRequests(page, loadApp, MERMAID_CONTENT);
+    await expect(page.locator(".cm-mermaid-block svg")).toBeVisible({ timeout: 10_000 });
+    expect(requests).not.toEqual([]);
+  });
+
+  test("diagrams re-render when the system theme changes", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/tmp/test.md", fileContent: MERMAID_CONTENT });
+    const node = page.locator(".cm-mermaid-block svg .node rect").first();
+    const fill = () => node.evaluate((el) => getComputedStyle(el).fill);
+    await expect(node).toBeVisible({ timeout: 10_000 });
+    const light = await fill();
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(fill).not.toBe(light);
+  });
+});
 
 test.describe("Mermaid diagram rendering", () => {
   test("renders mermaid block as SVG", async ({ page, loadApp }) => {
