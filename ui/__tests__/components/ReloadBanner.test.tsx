@@ -1,11 +1,9 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReloadBanner } from "../../components/ReloadBanner";
 
 describe("ReloadBanner", () => {
-  afterEach(cleanup);
-
   it("renders nothing when visible is false", () => {
     const { container } = render(
       <ReloadBanner visible={false} onReload={vi.fn()} onDismiss={vi.fn()} />

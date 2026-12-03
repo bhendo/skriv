@@ -1,5 +1,5 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ShortcutCheatsheet } from "../../components/ShortcutCheatsheet";
 import { FORMATTING_SHORTCUTS } from "../../live-preview/keymap";
@@ -15,11 +15,6 @@ function renderedRows(container: HTMLElement) {
 }
 
 describe("ShortcutCheatsheet", () => {
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-  });
-
   // Chordless registry entries are menu-only toggles with no key to list.
   const chorded = SHORTCUTS.filter((s) => s.chord !== undefined);
 

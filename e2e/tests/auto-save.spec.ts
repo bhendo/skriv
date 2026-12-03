@@ -1,7 +1,14 @@
-import { test, expect, MOD, disableAutoSave, getMockWrites, waitForWrite } from "../fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, MOD, disableAutoSave, waitForWrite } from "../fixtures";
 
-// Auto-save debounce is 1s (AUTO_SAVE_DEBOUNCE_MS); waitForWrite polls with a
-// comfortable multiple so slow CI never flakes.
+// Auto-save debounce is 1s (AUTO_SAVE_DEBOUNCE_MS); only the first test waits
+// it out. A window blur saves at once through the same checks, so the other
+// tests use that.
+
+/** Tell the app its window lost focus, as the native window would. */
+async function blurWindow(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+}
 
 test.describe("Auto-save", () => {
   test("saves after typing stops, without Cmd+S", async ({ page, loadApp }) => {
@@ -17,7 +24,7 @@ test.describe("Auto-save", () => {
     await expect(editor).toContainText("auto saved");
 
     const writes = await waitForWrite(page);
-    const lastWrite = writes[writes.length - 1];
+    const lastWrite = writes.at(-1)!;
     expect(lastWrite.path).toBe("/tmp/test.md");
     expect(lastWrite.content).toContain("auto saved");
   });
@@ -35,13 +42,18 @@ test.describe("Auto-save", () => {
     await page.keyboard.type(" not auto saved");
     await expect(editor).toContainText("not auto saved");
 
-    // Well past the debounce interval: nothing may land on its own.
-    await page.waitForTimeout(2_500);
-    expect(await getMockWrites(page)).toHaveLength(0);
+    // With the preference on, a blur saves at once; the debounced save goes
+    // through the same check (useAutoSave's fire). More typing keeps the
+    // document dirty, so a wrongful save here would be a second write.
+    await blurWindow(page);
+    await page.keyboard.type(" still");
+    await expect(editor).toContainText("not auto saved still");
 
-    // Manual save still works with the preference off.
+    // Manual save still works with the preference off, and is the only write.
     await page.keyboard.press(`${MOD}+s`);
-    await waitForWrite(page, 5_000);
+    const writes = await waitForWrite(page);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].content).toContain("not auto saved still");
   });
 
   test("source mode survives an auto-save", async ({ page, loadApp }) => {
@@ -60,9 +72,10 @@ test.describe("Auto-save", () => {
     await sourceEditor.click();
     await page.keyboard.press("End");
     await page.keyboard.type(" edited in source");
+    await blurWindow(page);
 
     const writes = await waitForWrite(page);
-    expect(writes[writes.length - 1].content).toContain("edited in source");
+    expect(writes.at(-1)!.content).toContain("edited in source");
 
     // The regression this guards: the save echo used to reset sourceMode,
     // remounting live preview and dropping the cursor mid-typing.
@@ -86,11 +99,10 @@ test.describe("Auto-save", () => {
     await page.keyboard.type(" blurred");
     await expect(editor).toContainText("blurred");
 
-    // Simulate the native window losing focus. The write must land well
-    // before the 1s debounce would have fired on its own.
-    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    // The write must land well before the 1s debounce would have fired.
+    await blurWindow(page);
 
-    const writes = await waitForWrite(page, 500);
-    expect(writes[writes.length - 1].content).toContain("blurred");
+    const writes = await waitForWrite(page, { timeout: 500 });
+    expect(writes.at(-1)!.content).toContain("blurred");
   });
 });

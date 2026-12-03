@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 // Vite ?raw import: the Rust menu source as a string, so parity is checked
 // against what is actually compiled, not a copy.
 import menuRs from "../../../src-tauri/src/menu.rs?raw";
@@ -88,10 +88,6 @@ describe("binding derivation", () => {
 });
 
 describe("displayChord", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("renders mac symbols in ⌥⇧⌘ order", () => {
     stubPlatform(MAC_UA);
     expect(displayChord("find-next")).toBe("⌘G");
@@ -116,10 +112,6 @@ describe("displayChord", () => {
 });
 
 describe("displayEditorChord", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("renders CodeMirror keys as mac symbols", () => {
     stubPlatform(MAC_UA);
     expect(displayEditorChord("Mod-b")).toBe("⌘B");

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OutlinePanel } from "../../components/OutlinePanel";
 import type { TocHeading } from "../../types/toc";
@@ -11,8 +11,6 @@ const HEADINGS: TocHeading[] = [
 ];
 
 describe("OutlinePanel", () => {
-  afterEach(cleanup);
-
   it("indents headings by level", () => {
     render(<OutlinePanel headings={HEADINGS} activeIndex={-1} onHeadingSelect={vi.fn()} />);
 

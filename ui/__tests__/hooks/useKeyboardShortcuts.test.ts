@@ -1,5 +1,5 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, renderHook } from "@testing-library/react";
+import { describe, it, expect } from "vitest";
+import { renderHook } from "@testing-library/react";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import { type ShortcutId } from "../../utils/shortcuts";
 import { MAC_UA, WINDOWS_UA, makeShortcutHandlers, stubPlatform } from "../mocks/shortcuts";
@@ -34,75 +34,43 @@ function renderShortcuts() {
   return handlers;
 }
 
-describe("useKeyboardShortcuts", () => {
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-  });
+const META = { metaKey: true };
+const META_SHIFT = { metaKey: true, shiftKey: true };
 
-  it("does nothing without the primary modifier", () => {
+describe("useKeyboardShortcuts", () => {
+  it.each<[chord: string, key: string, init: Partial<KeyboardEventInit>, fires: ShortcutId]>([
+    ["Cmd+S", "s", META, "save"],
+    ["Cmd+Shift+S", "s", META_SHIFT, "save-as"],
+    ["Cmd+O", "o", META, "open"],
+    ["Cmd+N", "n", META, "new-window"],
+    ["Cmd+Q", "q", META, "quit"],
+    ["Cmd+M", "m", META, "toggle-source-mode"],
+    ["Cmd+F", "f", META, "find"],
+    // Alt turns the key into "ƒ" on mac hardware; the binding matches on code
+    ["Cmd+Alt+F", "ƒ", { ...META, altKey: true, code: "KeyF" }, "replace"],
+    ["Cmd+G", "g", META, "find-next"],
+    ["Cmd+Shift+G", "G", META_SHIFT, "find-prev"],
+    ["Cmd+B", "b", META, "toggle-sidebar"],
+    ["Cmd+/", "/", META, "keyboard-shortcuts"],
+    ["Cmd+Shift+L", "l", META_SHIFT, "toggle-outline"],
+    ["Cmd+Shift+L with an uppercase key", "L", META_SHIFT, "toggle-outline"],
+  ])("%s fires %s", (_chord, key, init, fires) => {
     const handlers = renderShortcuts();
 
-    fireKey("s");
+    fireKey(key, init);
+
+    expectOnly(handlers, fires);
+  });
+
+  it.each<[chord: string, key: string, init: Partial<KeyboardEventInit>]>([
+    ["S without the primary modifier", "s", {}],
+    ["Cmd+L without Shift", "l", META],
+  ])("%s does nothing", (_chord, key, init) => {
+    const handlers = renderShortcuts();
+
+    fireKey(key, init);
 
     expectOnly(handlers, null);
-  });
-
-  it("Cmd+S fires save", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("s", { metaKey: true });
-
-    expectOnly(handlers, "save");
-  });
-
-  it("Cmd+Shift+S fires save-as", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("s", { metaKey: true, shiftKey: true });
-
-    expectOnly(handlers, "save-as");
-  });
-
-  it("Cmd+O fires open", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("o", { metaKey: true });
-
-    expectOnly(handlers, "open");
-  });
-
-  it("Cmd+N fires new-window", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("n", { metaKey: true });
-
-    expectOnly(handlers, "new-window");
-  });
-
-  it("Cmd+M fires toggle-source-mode", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("m", { metaKey: true });
-
-    expectOnly(handlers, "toggle-source-mode");
-  });
-
-  it("Cmd+F fires find", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("f", { metaKey: true });
-
-    expectOnly(handlers, "find");
-  });
-
-  it("Cmd+Alt+F fires replace", () => {
-    const handlers = renderShortcuts();
-
-    // Alt turns the key into "ƒ" on mac hardware; the binding matches on code
-    fireKey("ƒ", { metaKey: true, altKey: true, code: "KeyF" });
-
-    expectOnly(handlers, "replace");
   });
 
   it("Ctrl+H fires replace on non-mac platforms", () => {
@@ -118,59 +86,7 @@ describe("useKeyboardShortcuts", () => {
     stubPlatform(MAC_UA);
     const handlers = renderShortcuts();
 
-    fireKey("h", { metaKey: true });
-
-    expectOnly(handlers, null);
-  });
-
-  it("Cmd+G fires find-next, Cmd+Shift+G fires find-prev", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("g", { metaKey: true });
-    expect(handlers["find-next"]).toHaveBeenCalledOnce();
-    expect(handlers["find-prev"]).not.toHaveBeenCalled();
-
-    fireKey("G", { metaKey: true, shiftKey: true });
-    expect(handlers["find-prev"]).toHaveBeenCalledOnce();
-    expect(handlers["find-next"]).toHaveBeenCalledOnce();
-  });
-
-  it("Cmd+B fires toggle-sidebar", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("b", { metaKey: true });
-
-    expectOnly(handlers, "toggle-sidebar");
-  });
-
-  it("Cmd+/ fires keyboard-shortcuts", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("/", { metaKey: true });
-
-    expectOnly(handlers, "keyboard-shortcuts");
-  });
-
-  it("Cmd+Shift+L fires toggle-outline", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("l", { metaKey: true, shiftKey: true });
-
-    expectOnly(handlers, "toggle-outline");
-  });
-
-  it("Cmd+Shift+L fires toggle-outline when key reports uppercase", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("L", { metaKey: true, shiftKey: true });
-
-    expectOnly(handlers, "toggle-outline");
-  });
-
-  it("Cmd+L without Shift does nothing", () => {
-    const handlers = renderShortcuts();
-
-    fireKey("l", { metaKey: true });
+    fireKey("h", META);
 
     expectOnly(handlers, null);
   });

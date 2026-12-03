@@ -5,6 +5,7 @@ import {
   disableAutoSave,
   getDialogs,
   getMockWrites,
+  waitForWrite,
   windowClosed,
 } from "../fixtures";
 
@@ -24,15 +25,8 @@ test.describe("Save keyboard shortcuts", () => {
 
     await page.keyboard.press(`${MOD}+s`);
 
-    // Wait for the write to land
-    await expect
-      .poll(() => getMockWrites(page).then((w) => w.length), {
-        timeout: 5_000,
-      })
-      .toBeGreaterThan(0);
-
-    const writes = await getMockWrites(page);
-    const lastWrite = writes[writes.length - 1];
+    const writes = await waitForWrite(page);
+    const lastWrite = writes.at(-1)!;
     expect(lastWrite.path).toBe("/tmp/test.md");
     expect(lastWrite.content).toContain("extra text");
   });
@@ -48,13 +42,13 @@ test.describe("Save keyboard shortcuts", () => {
 
     // Triggers Save As — dialog mock returns null (cancelled)
     await page.keyboard.press(`${MOD}+s`);
-
-    const writes = await getMockWrites(page);
-    expect(writes).toHaveLength(0);
+    await expect.poll(() => getDialogs(page)).toEqual([{ kind: "save", defaultPath: undefined }]);
 
     await expect(editor).toBeVisible();
     await page.keyboard.type(" still works");
     await expect(editor).toContainText("still works");
+    // Checked last, well after the cancelled dialog returned.
+    expect(await getMockWrites(page)).toEqual([]);
   });
 });
 

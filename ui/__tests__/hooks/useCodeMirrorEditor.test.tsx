@@ -1,13 +1,11 @@
 import { createRef } from "react";
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render } from "@testing-library/react";
 import type { EditorView } from "@codemirror/view";
 import { undoDepth } from "@codemirror/commands";
 import { useCodeMirrorEditor } from "../../hooks/useCodeMirrorEditor";
 import { sharedEditorExtensions } from "../../utils/editorSetup";
 import type { EditorProps } from "../../types/editor";
-
-afterEach(cleanup);
 
 /** An editor mode with just the shared extensions, on a real CodeMirror view. */
 function TestEditor(props: EditorProps) {

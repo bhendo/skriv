@@ -8,6 +8,9 @@ mod validated_path;
 pub(crate) mod watcher;
 pub mod window_manager;
 
+#[cfg(test)]
+mod e2e_permissions;
+
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager};
 

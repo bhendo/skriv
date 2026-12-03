@@ -37,6 +37,10 @@ flowchart LR
 \`\`\`
 `;
 
+// The slowest file by far (each test loads mermaid); let its tests spread
+// across workers instead of holding one worker for the whole run.
+test.describe.configure({ mode: "parallel" });
+
 /** True when `inner`'s visual bounding box sits inside `outer`'s (1px tolerance). */
 async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
   const innerBox = await inner.boundingBox();
@@ -183,9 +187,9 @@ test.describe("Mermaid diagram links", () => {
     await page.locator(".cm-mermaid-block svg a", { hasText: "Docs" }).click({ modifiers: [MOD] });
 
     await expect.poll(() => getOpenedUrls(page)).toEqual(["https://docs.test/"]);
-    // panzoom reports a click ~300ms after it happens; outlast that before
-    // checking the diagram didn't switch to editing.
-    await page.waitForTimeout(500);
+    // panzoom reports a click 300 ms after it happens (doubleTapSpeedInMS);
+    // outlast that before checking the diagram didn't switch to editing.
+    await page.waitForTimeout(350);
     await expect(page.locator(".cm-mermaid-block svg")).toBeVisible();
     expect(page.url()).toBe(url);
   });
@@ -334,8 +338,8 @@ test.describe("Mermaid zoom controls", () => {
 
     await container.hover();
     await zoomAndFit(block, inlineWrapper, container);
-    // panzoom reports a click ~300ms late; toolbar presses never start an edit.
-    await page.waitForTimeout(500);
+    // panzoom reports a click 300 ms late; toolbar presses never start an edit.
+    await page.waitForTimeout(350);
     await expect(block).toBeVisible();
 
     await block.getByRole("button", { name: "Expand diagram" }).click();

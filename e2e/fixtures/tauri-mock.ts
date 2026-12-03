@@ -1,5 +1,14 @@
 import { type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
+/**
+ * The plugin commands src-tauri/capabilities/default.json lets the webview
+ * call, worked out from Tauri's ACL manifest by a Rust test
+ * (src-tauri/src/e2e_permissions.rs), which also keeps this list current.
+ */
+const GRANTED_COMMANDS: string[] = JSON.parse(
+  readFileSync(new URL("./granted-commands.json", import.meta.url), "utf8")
+);
 /** A write captured by the mocked write_file / write_new_file commands. */
 export interface MockWrite {
   path: string;
@@ -69,7 +78,7 @@ const DEFAULT_CONFIG: Required<TauriMockConfig> = {
  * `@tauri-apps/api/window`, and `@tauri-apps/plugin-dialog`.
  */
 export async function injectTauriMock(page: Page, config: TauriMockConfig = {}): Promise<void> {
-  const merged = { ...DEFAULT_CONFIG, ...config };
+  const merged = { ...DEFAULT_CONFIG, ...config, granted: GRANTED_COMMANDS };
 
   await page.addInitScript((cfg) => {
     const writes: Array<{ path: string; content: string }> = [];
@@ -112,6 +121,15 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
 
     // --- Invoke handler ---
     async function invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
+      // Plugin commands need a permission, as in the app.
+      if (cmd.startsWith("plugin:") && !cfg.granted.includes(cmd)) {
+        console.warn(
+          `[tauri-mock] denied: ${cmd} isn't granted by src-tauri/capabilities/default.json ` +
+            "(after changing it, refresh e2e/fixtures/granted-commands.json: " +
+            "UPDATE_E2E_PERMISSIONS=1 cargo test e2e_permissions)"
+        );
+        throw new Error(`${cmd} not allowed by the capability`);
+      }
       switch (cmd) {
         // App commands
         case "get_opened_file":

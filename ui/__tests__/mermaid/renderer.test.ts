@@ -61,7 +61,6 @@ describe("reinitMermaid", () => {
     await expect(load).rejects.toThrow("load failed");
     // Vitest fails the run on an unhandled rejection; the failure is logged.
     await vi.waitFor(() => expect(error).toHaveBeenCalled());
-    error.mockRestore();
   });
 
   it("re-initializes and re-renders every diagram once mermaid is loaded", async () => {

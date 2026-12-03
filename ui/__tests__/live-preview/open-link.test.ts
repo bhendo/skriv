@@ -1,13 +1,12 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { EditorState } from "@codemirror/state";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { livePreviewMarkdown } from "../../markdown/language";
 import { linkUrlAt } from "../../live-preview/open-link";
+import { parsedState } from "../mocks/parsedState";
 
 /** The URL linkUrlAt finds inside `doc` at the first occurrence of `at`. */
 function urlAt(doc: string, at: string): string | undefined {
-  const state = EditorState.create({ doc, extensions: [livePreviewMarkdown] });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsedState({ doc, extensions: [livePreviewMarkdown] });
   const pos = doc.indexOf(at);
   expect(pos).toBeGreaterThanOrEqual(0);
   return linkUrlAt(state, pos);
