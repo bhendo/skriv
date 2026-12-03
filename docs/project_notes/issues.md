@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #127: Clicking a link in live preview does nothing
+
+- **Status**: Completed on branch `bug/127-link-cmd-click` (PR pending review)
+- **Description**: ProseMark's `defaultClickLinkHandler` calls `window.open` on every mousedown over a rendered link; the Tauri webview drops it (no `on_new_window` handler) and the opener plugin's injected script only catches `<a>` clicks, so links never opened. `modClickLinkExtension` (`ui/live-preview/open-link.ts`) replaces ProseMark's click-link extension: Cmd+click (Ctrl+click off macOS, the user's choice over Obsidian-style plain click) opens rendered links and bare URLs via `openUrl`, limited to http/https/mailto/tel; a plain click still places the cursor. GFM `www.` and email autolinks get `http://`/`mailto:`. Rendered links show a pointer only while the modifier is held. Table previews keep each link's destination in `data-href` and open it on Cmd+click.
+- **URL**: https://github.com/bhendo/skriv/issues/127
+- **Notes**: Unit tests cover `linkUrlAt` (nested emphasis, `<>` destinations, autolinks, reference links), the scheme filter and the platform modifier; e2e tests (`links.spec.ts`) go through a mock that records `open_url`, and four of five fail on the old code (the plain-click test guards against opening on every click). Relative `.md` links aren't opened yet. Review found that ProseMark's `baseSyntaxHighlights` also gives every `linkURL` token `cursor: pointer`, so bare URLs needed the same text-cursor override as rendered links. It also found #129: a mermaid `click X href` node renders as an SVG `<a>`, and clicking it navigates the whole webview away (reproduced in Playwright; mermaid strips `_blank`, and `build_window` registers no `on_navigation`).
+
 ### 2026-12-02 - #117: Remove dead code across backend, editor, and styles
 
 - **Status**: Completed on branch `chore/117-remove-dead-code` (PR pending review)
