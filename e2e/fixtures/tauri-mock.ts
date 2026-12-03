@@ -6,9 +6,9 @@ export interface MockWrite {
   content: string;
 }
 
-/** A file dialog the app asked for, with the folder or file it starts at. */
+/** A dialog the app showed: a file dialog with where it starts, or a message box. */
 export interface MockDialog {
-  kind: "open" | "save";
+  kind: "open" | "save" | "message";
   defaultPath?: string;
 }
 
@@ -20,6 +20,7 @@ declare global {
     __TAURI_MOCK_DIALOGS__?: MockDialog[];
     __TAURI_MOCK_EMIT__?: (event: string, payload?: unknown) => void;
     __TAURI_MOCK_FILES__?: Record<string, string>;
+    __TAURI_MOCK_CLOSED__?: boolean;
     __TAURI_INTERNALS__?: unknown;
     __TAURI_EVENT_PLUGIN_INTERNALS__?: unknown;
   }
@@ -130,6 +131,15 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
         case "focus_existing_window":
           return false;
 
+        // Rust asks every window to close; this page is the only window.
+        case "quit_app":
+          window.__TAURI_MOCK_EMIT__?.("quit-requested");
+          return undefined;
+
+        case "close_window":
+          window.__TAURI_MOCK_CLOSED__ = true;
+          return undefined;
+
         case "write_file": {
           if (!cfg.writeShouldSucceed) {
             throw new Error("Mock write failure");
@@ -183,6 +193,7 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
         }
 
         case "plugin:dialog|message":
+          dialogs.push({ kind: "message" });
           return cfg.messageResponse;
 
         // Event plugin — listen returns an event ID

@@ -104,6 +104,26 @@ describe("useWindowClose", () => {
     expect(invoke).toHaveBeenCalledWith("close_window");
   });
 
+  it("asks once when quit arrives again while the prompt is open (#138)", async () => {
+    let answer!: (label: string) => void;
+    mockMessage.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    renderHook(() =>
+      useWindowClose({ isModified: true, onSave: vi.fn(), shouldAutoSave: () => false })
+    );
+
+    const first = fireQuitRequested();
+    await vi.waitFor(() => expect(mockMessage).toHaveBeenCalledOnce());
+    await fireQuitRequested(); // Cmd+Q again
+    expect(mockMessage).toHaveBeenCalledOnce();
+
+    answer("Cancel");
+    await first;
+    const later = fireQuitRequested(); // a later quit asks again
+    await vi.waitFor(() => expect(mockMessage).toHaveBeenCalledTimes(2));
+    answer("Cancel");
+    await later;
+  });
+
   it("keeps the window open on Cancel", async () => {
     mockMessage.mockResolvedValue("Cancel");
     renderHook(() =>

@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-03 - Cmd+Q quit without saving or prompting about unsaved changes (#138)
+
+- **Issue**: With unsaved edits, Cmd+Q (or Skriv ▸ Quit) quit at once: no unsaved-changes prompt, no auto-save, edits lost. Present since multi-window support (#5); found by hand-testing #120's build
+- **Root Cause**: The app menu used muda's predefined Quit item, which on macOS sends `terminate:` straight to NSApplication. tao 0.34 implements only `applicationWillTerminate`, not `applicationShouldTerminate`, so the process exits without `RunEvent::ExitRequested`. The quit flow (`ExitRequested` → `prevent_exit` → `quit-requested` to each window → `useWindowClose`) only ran for `app.exit()` and the last window closing, never for a user quit. No test reached it: e2e runs in a browser without the native menu
+- **Solution**: A custom "Quit Skriv" menu item (`CmdOrCtrl+Q`) and a `quit` registry shortcut both call `request_quit` (`lib.rs`), which `ExitRequested` also uses: each window closes through the Cmd+W path (save or prompt), and the last `close_window` exits. The webview claims Cmd+Q first on macOS, so its handler invokes `quit_app`. `useWindowClose` ignores a second close request while one is saving or prompting
+- **Prevention**: Don't use predefined menu items whose action bypasses app state (Quit sends `terminate:`). Dock ▸ Quit, logout, and shutdown still send `terminate:` directly and can't be intercepted without `applicationShouldTerminate`; unsaved edits are only safe there with auto-save on
+
 ### 2026-12-01 - Table preview rendered autolinks and bare URLs as nothing (#110)
 
 - **Issue**: A live-preview table cell holding an autolink (`<https://…>`) or a bare URL (`https://…`, `www.…`) rendered nothing in its place; the height estimator measured it as empty too. A link with a title (`[t](u "T")`) rendered a stray space after its text

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { promptUnsavedChanges } from "../utils/unsavedChanges";
@@ -17,7 +17,21 @@ interface UseWindowCloseOptions {
 }
 
 export function useWindowClose({ isModified, onSave, shouldAutoSave }: UseWindowCloseOptions) {
+  // One close at a time: a second Cmd+Q or Cmd+W while this one saves or
+  // prompts would stack another prompt on top.
+  const closingRef = useRef(false);
+
   const handleCloseRequest = async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    try {
+      await closeOrAsk();
+    } finally {
+      closingRef.current = false;
+    }
+  };
+
+  const closeOrAsk = async () => {
     if (!isModified) {
       await invoke("close_window");
       return;

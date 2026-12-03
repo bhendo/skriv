@@ -43,6 +43,22 @@ fn launch_dir() -> PathBuf {
     std::env::current_dir().unwrap_or_default()
 }
 
+/// Quit the way closing works: ask every window to close, and each one saves
+/// or prompts about unsaved changes through the same path as Cmd+W. The last
+/// `close_window` exits the app; with no windows left, exit now.
+pub(crate) fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let labels = app.state::<window_manager::WindowManager>().labels();
+    if labels.is_empty() {
+        app.exit(0);
+        return;
+    }
+    for label in labels {
+        // Per-window emit: a broadcast would deliver N copies to every
+        // window and trigger duplicate prompts.
+        let _ = app.emit_to(&label, "quit-requested", ());
+    }
+}
+
 pub(crate) fn open_or_focus_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
     let manager = app.state::<window_manager::WindowManager>();
 
@@ -108,6 +124,7 @@ pub fn run() {
             commands::focus_existing_window,
             commands::list_markdown_files,
             commands::get_recent_files,
+            commands::quit_app,
             menu::sync_auto_save_menu,
         ])
         .setup(|app| {
@@ -162,13 +179,7 @@ pub fn run() {
                             return;
                         }
                         api.prevent_exit();
-                        let manager = app.state::<window_manager::WindowManager>();
-                        let labels = manager.labels();
-                        for label in labels {
-                            // Per-window emit: a broadcast would deliver N copies
-                            // to every window and trigger duplicate prompts.
-                            let _ = app.emit_to(&label, "quit-requested", ());
-                        }
+                        request_quit(app);
                     }
                     _ => {}
                 }
@@ -179,6 +190,30 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // #138: the menu's Quit and the webview's Cmd+Q both come here; every
+    // window must get exactly one chance to save or prompt.
+    #[test]
+    fn request_quit_asks_each_window_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use tauri::Listener;
+
+        let app = tauri::test::mock_app();
+        app.manage(window_manager::WindowManager::default());
+        let manager = app.state::<window_manager::WindowManager>();
+        manager.register("window-0");
+        manager.register("window-1");
+
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counter = asked.clone();
+        app.listen_any("quit-requested", move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+
+        request_quit(app.handle());
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+    }
 
     fn dir_with(name: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();

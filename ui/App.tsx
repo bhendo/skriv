@@ -226,6 +226,7 @@ function App() {
   // dispatch through the same map (ui/utils/shortcuts.ts).
   const shortcutHandlers: ShortcutHandlers = {
     "new-window": handleNewWindow,
+    quit: () => void invoke("quit_app"),
     open: handleOpen,
     save: handleSave,
     "save-as": handleSaveAs,
