@@ -19,10 +19,13 @@ env:
   # Keeps the cached dependency artifacts small; CI never debugs a binary.
   CARGO_PROFILE_DEV_DEBUG: 0
 
+# Each timeout-minutes is several times the job's slowest healthy run, so a
+# hung step fails in minutes instead of running to the 6-hour default (#151).
 jobs:
   format-ui:
     name: Format UI
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v5
@@ -36,6 +39,7 @@ jobs:
   lint-ui:
     name: Lint UI
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v5
@@ -49,6 +53,7 @@ jobs:
   typecheck-ui:
     name: Typecheck UI
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v5
@@ -62,6 +67,7 @@ jobs:
   test-ui:
     name: Test UI
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v5
@@ -75,6 +81,7 @@ jobs:
   format-tauri:
     name: Format Tauri
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -86,12 +93,13 @@ jobs:
   lint-tauri:
     name: Lint Tauri
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libgtk-3-dev
+      - uses: ./.github/actions/tauri-linux-deps
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -101,10 +109,11 @@ jobs:
   test-tauri:
     name: Test Tauri
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libgtk-3-dev
+      - uses: ./.github/actions/tauri-linux-deps
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -114,6 +123,7 @@ jobs:
   test-e2e:
     name: Test E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v5
@@ -122,5 +132,7 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # No --with-deps: the runner image already has Chromium's libraries, and
+      # that flag only added fonts through the slow Ubuntu mirror (#151).
+      - run: pnpm exec playwright install chromium
       - run: make test-e2e
