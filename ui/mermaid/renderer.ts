@@ -1,4 +1,4 @@
-import mermaid from "mermaid";
+import type { Mermaid } from "mermaid";
 import { buildMermaidThemeConfig } from "./theme";
 
 /**
@@ -11,8 +11,6 @@ export function nextDiagramId(): string {
   return `mermaid-diagram-${++mermaidIdCounter}`;
 }
 
-let mermaidInitialized = false;
-
 /** Registry of active view re-render callbacks for theme changes. */
 const activeViews = new Set<() => void>();
 
@@ -24,8 +22,26 @@ export function unregisterThemeRerender(cb: () => void): void {
   activeViews.delete(cb);
 }
 
-export function ensureMermaidInit(): void {
-  if (mermaidInitialized) return;
+let mermaidReady: Promise<Mermaid> | null = null;
+
+/**
+ * Mermaid, loaded on first use and initialized with the current theme (#118).
+ * It is most of the bundle, so a document without diagrams never loads it.
+ */
+export function loadMermaid(): Promise<Mermaid> {
+  mermaidReady ??= import("mermaid")
+    .then(({ default: mermaid }) => {
+      initMermaid(mermaid);
+      return mermaid;
+    })
+    .catch((err: unknown) => {
+      mermaidReady = null; // let the next diagram retry
+      throw err;
+    });
+  return mermaidReady;
+}
+
+function initMermaid(mermaid: Mermaid): void {
   const config = buildMermaidThemeConfig();
   mermaid.initialize({
     startOnLoad: false,
@@ -49,7 +65,6 @@ export function ensureMermaidInit(): void {
     gantt: { useMaxWidth: false },
     pie: { useMaxWidth: false },
   });
-  mermaidInitialized = true;
 }
 
 /**
@@ -71,14 +86,20 @@ export function cacheSvg(source: string, svg: string): void {
   svgCache.set(source, svg);
 }
 
-/** Re-initialize mermaid with fresh theme variables and re-render all diagrams. */
+/**
+ * Re-initialize mermaid with fresh theme variables and re-render all
+ * diagrams. Before mermaid has loaded there is nothing to redo: the first
+ * load reads the theme then.
+ */
 export function reinitMermaid(): void {
-  mermaidInitialized = false;
   svgCache.clear();
-  ensureMermaidInit();
-  for (const rerender of activeViews) {
-    rerender();
-  }
+  mermaidReady
+    ?.then((mermaid) => {
+      initMermaid(mermaid);
+      for (const rerender of activeViews) rerender();
+    })
+    // A failed load already shows in each diagram; don't leave it unhandled.
+    .catch((err: unknown) => console.error("Mermaid theme update failed:", err));
 }
 
 /**

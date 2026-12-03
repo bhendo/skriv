@@ -9,6 +9,22 @@ export default tseslint.config(
   {
     files: ["ui/**"],
     plugins: { "react-hooks": reactHooks },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      // Mermaid is most of the bundle; only loadMermaid() may import it,
+      // dynamically (#118). Type-only imports are fine.
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "mermaid",
+              message: "Load mermaid lazily with loadMermaid() from ui/mermaid/renderer.ts (#118).",
+              allowTypeImports: true,
+            },
+          ],
+        },
+      ],
+    },
   }
 );

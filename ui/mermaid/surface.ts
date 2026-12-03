@@ -1,6 +1,5 @@
-import mermaid from "mermaid";
 import {
-  ensureMermaidInit,
+  loadMermaid,
   fixViewBox,
   nextDiagramId,
   registerThemeRerender,
@@ -41,8 +40,6 @@ export interface MermaidSurfaceOptions {
  * fallback to the last good render, and theme-change re-rendering.
  */
 export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurface {
-  ensureMermaidInit();
-
   const dom = document.createElement("div");
   dom.className = "mermaid-block";
 
@@ -248,6 +245,8 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
 
     const id = nextDiagramId();
     try {
+      const mermaid = await loadMermaid();
+      if (disposed || lastRenderedContent !== source) return; // superseded
       const { svg } = await mermaid.render(id, source);
       if (disposed || lastRenderedContent !== source) return; // superseded
       setHostsDiagram(true);
