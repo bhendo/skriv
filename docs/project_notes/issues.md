@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #138: Cmd+Q quits without saving or prompting about unsaved changes
+
+- **Status**: Completed on branch `bug/138-cmd-q-unsaved` (PR pending review)
+- **Description**: The predefined Quit menu item sent `terminate:`, which tao turns into an immediate exit with no `ExitRequested`, so no window could save or prompt. Replaced by a custom "Quit Skriv" item and a `quit` registry shortcut (`CmdOrCtrl+Q`, `menu: "native"`); both reach `request_quit`, which `ExitRequested` now also uses and which exits directly when no windows are left. `useWindowClose` ignores a close request while another is saving or prompting, so a second Cmd+Q doesn't stack prompts.
+- **URL**: https://github.com/bhendo/skriv/issues/138
+- **Notes**: The webview sees Cmd+Q before the menu on macOS, so the registry handler invokes a new `quit_app` command; the menu item covers clicks. The e2e mock answers `quit_app` with `quit-requested` (one window) and records `close_window` and message dialogs: Cmd+Q with auto-save on saves then closes, with auto-save off prompts and Cancel keeps the window. Rust test: `request_quit` emits once per registered window. Not covered: Dock ▸ Quit, logout, shutdown (still `terminate:`; needs `applicationShouldTerminate`, which tao lacks).
+
 ### 2026-12-03 - #120 (part 2): App document lifecycle and window events
 
 - **Status**: Completed on branch `refactor/120-app-document-lifecycle` (PR pending review)
