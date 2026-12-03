@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #120 (part 1) and #124: Shared editor hook; search survives Cmd+M and reload
+
+- **Status**: Completed on branch `refactor/120-shared-editor-hook` (PR pending review)
+- **Description**: `LivePreviewEditor` and `SourceEditor` shared ~70% of their code. Both now call `useCodeMirrorEditor`, which owns the mount effect, the document-replace sync (formerly `useShellDocSync`), and the change listener; the shared extensions and keymap live there too. The editors write their view into a ref App owns, replacing `forwardRef`/`useImperativeHandle`, `EditorHandle`, and `useEditorView`; `useSearch` and `useToc` take a `getView` accessor. #124: the hook calls `onViewReady()` after mount and after `setState`, and `useSearch.handleViewReady` re-applies the query and case setting, so the bar's matches, Enter, and replace keep working after Cmd+M or a reload. Every search command now builds CodeMirror's query from the hook's own (`applyQuery`); the case toggle and replace used to read CodeMirror's copy back. `useToc` re-keys on `onViewReady` too, instead of on `sourceMode`/`docVersion` props: under StrictMode (dev, e2e) its scroll-spy stayed bound to the discarded view after Cmd+M, so the highlight froze (new e2e test, failed before).
+- **URL**: https://github.com/bhendo/skriv/issues/120, https://github.com/bhendo/skriv/issues/124
+- **Notes**: The two component test files (~240 lines, mostly module mocks asserting the mocks' values) are replaced by `useCodeMirrorEditor.test.tsx` and `useSearch.test.ts`, which run real `EditorView`s in jsdom. Restoring a position measures layout, which jsdom can't, so that stays e2e-only. The e2e mock now keeps event listeners and lets tests emit backend events and change mock file contents (`emitEvent`, `setMockFile`); the new reload test is the suite's first coverage of `file-changed`. Removing either `onViewReady` call fails its e2e test. Review skipped: deduping the recount on Cmd+M (one extra App render with search open) and seeding the query into the state before the view is built. Keymap order is unchanged per binding: source mode's `foldKeymap` moved after `completionKeymap`, which share no keys. Parts 2 (App document lifecycle, `useWindowEvent`) and 3 (smaller duplication, Rust `open_window`) follow.
+
 ### 2026-12-03 - #134: Save As and Open dialogs don't start in the current file's folder
 
 - **Status**: Completed on branch `bug/134-dialog-default-folder` (PR pending review)
