@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-04 - CI jobs stalled 10–30 minutes downloading apt packages (#151)
+
+- **Issue**: Every so often one job (Lint Tauri, Test Tauri or Test E2E) sat for 10–30 minutes while the rest of the run finished in about a minute. In 10 of 40 runs a job was held up more than 5 minutes; no job had a timeout
+- **Root Cause**: The runner's Ubuntu mirror, `azure.archive.ubuntu.com`, sometimes drops to 50–100 kB/s. `apt-get update` stays fast; the `.deb` download crawls (83.3 MB in 29 min 31 s). Three jobs downloaded from it on every run (the two Tauri jobs' webkit2gtk install, and Playwright's `--with-deps`), and the run waits for the slowest
+- **Solution**: `.github/actions/tauri-linux-deps` caches apt's lists and `.deb`s keyed on the runner image and installs with `--no-download`, so a hit never touches the mirror. Test E2E dropped `--with-deps`. Every job has `timeout-minutes`, and each apt call that still reaches the mirror a 4-minute cap
+- **Prevention**: A package the Tauri jobs need goes in `apt.sh`; any other job that needs apt packages should cache them the same way rather than call `apt-get install` on every run. When a job is slow, compare its step timings across runs (`gh api .../actions/runs/<id>/jobs`) before suspecting the code
+
 ### 2026-12-03 - Flaky list-indent unit tests: #92's forced parse never reached the command (#121)
 
 - **Issue**: `list-indent.test.ts` failed now and then in full `pnpm test` runs: "nests a middle item under its previous sibling…" (seen during #120) and "shifts children of an item whose renumbered marker grows a digit". Three suites run at once failed 2 runs in 15 on the vmThreads pool
