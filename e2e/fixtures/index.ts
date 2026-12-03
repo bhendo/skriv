@@ -39,6 +39,21 @@ export async function getDialogs(page: Page): Promise<MockDialog[]> {
   return page.evaluate(() => window.__TAURI_MOCK_DIALOGS__ ?? []);
 }
 
+/** Change a file on the mock disk, as an external editor would. */
+export async function setMockFile(page: Page, path: string, content: string): Promise<void> {
+  await page.evaluate(
+    ([p, c]) => {
+      window.__TAURI_MOCK_FILES__![p] = c;
+    },
+    [path, content]
+  );
+}
+
+/** Deliver a backend event (e.g. "file-changed") to the page's listeners. */
+export async function emitEvent(page: Page, event: string, payload?: unknown): Promise<void> {
+  await page.evaluate(([e, p]) => window.__TAURI_MOCK_EMIT__?.(e as string, p), [event, payload]);
+}
+
 /** URLs the app handed to the opener plugin, in order. */
 export async function getOpenedUrls(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__TAURI_MOCK_OPENED_URLS__ ?? []);

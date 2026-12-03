@@ -86,6 +86,22 @@ test.describe("Outline", () => {
     await expect(active).toHaveText("Section 8");
   });
 
+  test("scroll-spy follows the new editor after Cmd+M", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(8) });
+    await page.getByRole("tab", { name: "Outline" }).click();
+    const active = page.locator(".outline-item[aria-current='true']");
+    await expect(active).toHaveText("Section 1");
+
+    await page.keyboard.press(`${MOD}+m`);
+    await expect(page.locator(".source-editor .cm-content")).toBeVisible();
+
+    await page.evaluate(() => {
+      const scroller = document.querySelector(".source-editor .cm-scroller");
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    await expect(active).toHaveText("Section 8");
+  });
+
   test("mod+shift+L cycles: show outline, then hide sidebar", async ({ page, loadApp }) => {
     await loadApp({ openedFile: "/notes/doc.md", fileContent: SHORT_DOC });
 
