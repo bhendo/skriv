@@ -21,7 +21,7 @@ import { useToc } from "./hooks/useToc";
 import { useWindowClose } from "./hooks/useWindowClose";
 import { loadAutoSavePref, storeAutoSavePref } from "./utils/autoSavePref";
 import { promptUnsavedChanges } from "./utils/unsavedChanges";
-import { windowTitle } from "./utils/path";
+import { parentDirFromPath, windowTitle } from "./utils/path";
 import type { ShortcutHandlers } from "./utils/shortcuts";
 import { captureEditorPosition } from "./utils/editorPosition";
 import type { EditorPosition } from "./utils/editorPosition";
@@ -91,6 +91,8 @@ function App() {
       if (md === undefined) return false;
 
       const selected = await save({
+        // Start in the document's folder with its name filled in (#134).
+        defaultPath: pathRef.current ?? undefined,
         filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
       });
       if (!selected) return false;
@@ -131,6 +133,8 @@ function App() {
 
   const handleOpen = useCallback(async () => {
     const selected = await open({
+      // Start in the document's folder (#134); untitled keeps the system default.
+      defaultPath: parentDirFromPath(pathRef.current ?? "") || undefined,
       filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
     });
     if (!selected) return;
