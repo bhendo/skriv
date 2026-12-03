@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type { PanZoom } from "panzoom";
 import {
   computeDiagramCenter,
@@ -137,5 +137,52 @@ describe("panZoomControls", () => {
 
     expect(pz.zoomTo).toHaveBeenCalledOnce();
     expect(onDiagramEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadPanZoom (#143)", () => {
+  const target = { x: 10, y: 20, scale: 0.5 };
+
+  /** An element panzoom can attach to: it pans an element inside a parent. */
+  function diagram() {
+    const el = document.createElement("div");
+    document.createElement("div").appendChild(el);
+    return el;
+  }
+
+  /** A fresh panzoom module, so each test starts with panzoom unloaded. */
+  async function freshPanZoom() {
+    vi.resetModules();
+    return import("../../mermaid/panzoom");
+  }
+
+  afterEach(() => vi.doUnmock("panzoom"));
+
+  it("must resolve before a diagram gets pan/zoom", async () => {
+    const { createPanZoomWithTransform, loadPanZoom } = await freshPanZoom();
+    const el = diagram();
+    expect(() => createPanZoomWithTransform(el, target)).toThrow(/before loadPanZoom/);
+
+    await Promise.all([loadPanZoom(), loadPanZoom()]);
+    const pz = createPanZoomWithTransform(el, target);
+    expect(pz.getTransform()).toEqual(target);
+    pz.dispose();
+  });
+
+  it("retries after a failed load instead of caching the failure", async () => {
+    let failNext = true;
+    vi.doMock("panzoom", async (importOriginal) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error("load failed");
+      }
+      return importOriginal();
+    });
+    const { createPanZoomWithTransform, loadPanZoom } = await freshPanZoom();
+    // Vitest wraps a mock factory's error in its own message.
+    await expect(loadPanZoom()).rejects.toThrow();
+
+    await loadPanZoom();
+    createPanZoomWithTransform(diagram(), target).dispose();
   });
 });

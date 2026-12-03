@@ -1,6 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { openOverlay } from "../../mermaid/overlay";
-import type { Dimensions, Transform } from "../../mermaid/panzoom";
+import { loadPanZoom, type Dimensions, type Transform } from "../../mermaid/panzoom";
+
+// The surface loads panzoom before any diagram can be expanded.
+beforeAll(() => loadPanZoom());
 
 describe("openOverlay", () => {
   it("appends overlay backdrop to document.body", () => {

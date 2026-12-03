@@ -9,6 +9,15 @@ export default defineConfig(() => ({
   plugins: [react()],
   root: "ui",
 
+  build: {
+    // The 500 kB default guards download time on the web; Tauri serves the
+    // bundle from disk. The entry chunk is React, CodeMirror, and the editor,
+    // all needed to paint; mermaid, panzoom, KaTeX, and code-block grammars
+    // already load lazily. Keep a ceiling, though: a static import of mermaid
+    // would push the entry well past it and warn again (#143).
+    chunkSizeWarningLimit: 1000,
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

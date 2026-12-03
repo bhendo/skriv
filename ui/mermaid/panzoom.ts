@@ -1,5 +1,26 @@
 /** Pan/zoom for mermaid diagrams, shared by the inline block and the expand overlay. */
-import createPanZoom, { type PanZoom } from "panzoom";
+import type { PanZoom } from "panzoom";
+
+let createPanZoom: typeof import("panzoom").default | null = null;
+let panZoomReady: Promise<void> | null = null;
+
+/**
+ * panzoom, loaded with mermaid on the first diagram render (#143): it serves
+ * nothing else, so a document without diagrams never loads it. The surface
+ * awaits this before it shows any SVG, so everything below that runs on a
+ * shown diagram can create instances synchronously.
+ */
+export function loadPanZoom(): Promise<void> {
+  panZoomReady ??= import("panzoom")
+    .then(({ default: create }) => {
+      createPanZoom = create;
+    })
+    .catch((err: unknown) => {
+      panZoomReady = null; // let the next diagram retry
+      throw err;
+    });
+  return panZoomReady;
+}
 
 // Intentionally defines its own Transform/Dimensions interfaces rather than
 // importing panzoom's Transform — keeps the transform math decoupled from panzoom
@@ -63,6 +84,7 @@ export function createPanZoomWithTransform(
   target: Transform,
   extraOpts?: Record<string, unknown>
 ): PanZoom {
+  if (!createPanZoom) throw new Error("createPanZoomWithTransform called before loadPanZoom()");
   const pz = createPanZoom(element, { ...PANZOOM_OPTS, ...extraOpts });
   pz.zoomAbs(0, 0, target.scale);
   pz.moveTo(target.x, target.y);
