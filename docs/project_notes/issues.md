@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #147: Reinstall stale JS deps before any pnpm command
+
+- **Status**: Completed on branch `chore/147-make-deps` (PR pending review)
+- **Description**: `make build` failed with `TS2307: Cannot find module '@lezer/highlight'`. The main checkout's `node_modules` predated #116, which added that devDependency, along with the vitest 5, jsdom 31, and Playwright 1.65 bumps. Only `make setup` ran `pnpm install`, so nothing reinstalled after a pull. A new `pnpm-workspace.yaml` sets pnpm's `verifyDepsBeforeRun: install`: before any `pnpm run`, `pnpm exec`, or `pnpm <bin>`, pnpm compares `package.json` and the lockfile with the last install and reinstalls if they changed. That covers every make target, Tauri's `beforeBuildCommand`/`beforeDevCommand`, and pnpm run directly or by an editor. `make icon` now runs `pnpm exec node` so the check covers it too. The same PR deletes `.claude/settings.json`: its allow list and its `rm -rf`/`curl`/`Edit(Makefile)` denies predate auto mode. CLAUDE.md no longer tells new worktrees to run `pnpm install`.
+- **URL**: https://github.com/bhendo/skriv/issues/147
+- **Notes**: The first version was a Make stamp rule (`node_modules/.modules.yaml` built from `package.json` and `pnpm-lock.yaml` by `pnpm install --frozen-lockfile`), which every pnpm target depended on. The simplify review's altitude pass pointed at pnpm's own setting, which also covers pnpm outside make and needs no hand-kept target list. Verified on pnpm 10.32.1 (pinned by `packageManager`) by installing the lockfile from before #116, restoring the current one, and running each path: `pnpm tsc --noEmit` (the exec fallback), `pnpm tauri --version` (a script), and `pnpm exec node` each installed `@lezer/highlight` first, then ran. With deps current, `pnpm exec node -e ''` takes 0.39 s with or without the setting. `install` mode runs a plain `pnpm install`, so a hand-edited `package.json` updates the lockfile locally. CI still installs with `--frozen-lockfile`, so a stale lockfile fails there. The Rust toolchain was never involved: rustup's stable 1.98.1 built the release bundle once the packages were current. Gotcha found on the way (key_facts.md): a worktree nested in the main checkout resolves missing packages from main's `node_modules`, so the control run without the setting passed in the worktree.
+
 ### 2026-12-03 - #145: Make parallel worktrees safe
 
 - **Status**: Completed on branch `chore/145-parallel-worktrees` (PR pending review)
