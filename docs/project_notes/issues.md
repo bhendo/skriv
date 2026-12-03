@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #143: Load panzoom with mermaid, raise the chunk size warning limit
+
+- **Status**: Completed on branch `chore/143-lazy-panzoom-chunk-limit` (PR pending review)
+- **Description**: `vite build` warned that the entry chunk passed 500 kB. It is React, CodeMirror with the markdown parser (and the HTML/JS/CSS grammars `lang-markdown` embeds), the Tauri API, ProseMark, and app code, all needed to paint; mermaid, KaTeX, cytoscape, and code-block grammars were already lazy. panzoom was the exception: only diagrams use it, but `ui/mermaid/panzoom.ts` imported it statically. `loadPanZoom()` now imports it on the first diagram render, awaited with `loadMermaid()` in the surface, and ESLint's `no-restricted-imports` rule covers `panzoom` as it does `mermaid`. `build.chunkSizeWarningLimit` is 1000 kB, with a comment saying why.
+- **URL**: https://github.com/bhendo/skriv/issues/143
+- **Notes**: Entry chunk 812.29 → 795.82 kB minified (252.51 → 246.18 kB gzip); panzoom is its own 16.65 kB chunk. Tauri serves the bundle from disk, so further splitting of what first paint needs buys nothing. Tests: `loadPanZoom` must resolve before `createPanZoomWithTransform` works and retries after a failed load (removing the retry fails it); the e2e loading tests now check a document without diagrams requests neither library and one with a diagram requests both (a static `import "panzoom"` fails the first).
+
 ### 2026-12-03 - #121: Faster test suites, shared helpers, the mock enforces capabilities
 
 - **Status**: Completed on branch `chore/121-faster-test-suites` (PR pending review)
