@@ -1,4 +1,5 @@
-import { test, expect, MOD } from "../fixtures";
+import { test, expect, MOD, emitEvent, setMockFile } from "../fixtures";
+import type { Page } from "@playwright/test";
 
 const SEARCH_CONTENT = `# Document Title
 
@@ -306,5 +307,36 @@ test.describe("Document search (Cmd+F)", () => {
     await expect(searchBar).toBeVisible();
     const input = page.locator(".search-bar input");
     await expect(input).toHaveValue("hello");
+
+    // ...and the new editor searches with it (#124).
+    await expectLiveSearch(page, ".source-editor", 3);
+  });
+
+  test("search survives a reload of the document (#124)", async ({ page, loadApp }) => {
+    await loadApp({
+      openedFile: "/tmp/test.md",
+      fileContent: SEARCH_CONTENT,
+    });
+
+    await page.keyboard.press(`${MOD}+f`);
+    await page.locator(".search-bar input").fill("hello");
+    await expect(page.locator(".search-count")).toContainText("/3", { timeout: 3_000 });
+
+    // An external edit to a clean document reloads it in place.
+    await setMockFile(page, "/tmp/test.md", `${SEARCH_CONTENT}\nAdded elsewhere: hello.\n`);
+    await emitEvent(page, "file-changed");
+    await expect(page.locator(".live-preview-editor")).toContainText("Added elsewhere");
+
+    await expectLiveSearch(page, ".live-preview-editor", 4);
   });
 });
+
+/** The editor highlights the bar's matches, and Enter steps through them. */
+async function expectLiveSearch(page: Page, editor: string, matches: number) {
+  await expect(page.locator(`${editor} .skriv-search-match`)).toHaveCount(matches);
+  await expect(page.locator(".search-count")).toContainText(`/${matches}`);
+  await page.locator(".search-bar input").press("Enter");
+  await expect(page.locator(`${editor} .skriv-search-match-active`)).toHaveCount(1);
+  // A command run on an empty CodeMirror query opens the stock panel instead.
+  await expect(page.locator(".cm-search")).toHaveCount(0);
+}

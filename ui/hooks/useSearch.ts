@@ -1,6 +1,4 @@
 import { useState, useCallback, useRef } from "react";
-import type { EditorHandle } from "../types/editor";
-import { useEditorView } from "./useEditorView";
 import {
   SearchQuery,
   setSearchQuery,
@@ -13,7 +11,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 
 interface UseSearchOptions {
-  editorRef: React.RefObject<EditorHandle | null>;
+  getView: () => EditorView | null;
 }
 
 interface SearchInfo {
@@ -42,7 +40,7 @@ function countMatches(view: EditorView): { matchCount: number; activeIndex: numb
   return { matchCount: count, activeIndex };
 }
 
-export function useSearch({ editorRef }: UseSearchOptions) {
+export function useSearch({ getView }: UseSearchOptions) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [initialShowReplace, setInitialShowReplace] = useState(false);
   const [searchInfo, setSearchInfo] = useState<SearchInfo>({
@@ -50,13 +48,13 @@ export function useSearch({ editorRef }: UseSearchOptions) {
     activeIndex: -1,
     caseSensitive: false,
   });
-  // Owns the query text; CodeMirror's search state is a copy, which is lost
-  // when the view is rebuilt or the document replaced (#124).
+  // The hook owns the query. CodeMirror's search state is a copy, lost
+  // whenever the view's state starts over (#124), so every command hands it
+  // this one through applyQuery.
   const [query, setQuery] = useState("");
-  const [focusKey, setFocusKey] = useState(0);
+  const queryRef = useRef("");
   const caseSensitiveRef = useRef(false);
-
-  const getView = useEditorView(editorRef);
+  const [focusKey, setFocusKey] = useState(0);
 
   const getSelectedText = useCallback((): string => {
     const view = getView();
@@ -65,11 +63,16 @@ export function useSearch({ editorRef }: UseSearchOptions) {
     return from !== to ? view.state.sliceDoc(from, to) : "";
   }, [getView]);
 
+  /** Hand CodeMirror the hook's query, with replace text for a replace. */
   const applyQuery = useCallback(
-    (text: string, caseSensitive: boolean) => {
+    (replace?: string) => {
       const view = getView();
       if (!view) return null;
-      const sq = new SearchQuery({ search: text, caseSensitive });
+      const sq = new SearchQuery({
+        search: queryRef.current,
+        caseSensitive: caseSensitiveRef.current,
+        replace,
+      });
       view.dispatch({ effects: setSearchQuery.of(sq) });
       return view;
     },
@@ -78,8 +81,9 @@ export function useSearch({ editorRef }: UseSearchOptions) {
 
   const handleQueryChange = useCallback(
     (text: string) => {
+      queryRef.current = text;
       setQuery(text);
-      const view = applyQuery(text, caseSensitiveRef.current);
+      const view = applyQuery();
       if (!view) return;
       setSearchInfo((prev) => ({ ...prev, ...countMatches(view) }));
     },
@@ -106,18 +110,12 @@ export function useSearch({ editorRef }: UseSearchOptions) {
   // selects rather than edits.
   const replaceCommand = useCallback(
     (replaceText: string, command: (view: EditorView) => boolean) => {
-      const view = getView();
+      const view = applyQuery(replaceText);
       if (!view) return;
-      const sq = new SearchQuery({
-        search: getSearchQuery(view.state).search,
-        caseSensitive: caseSensitiveRef.current,
-        replace: replaceText,
-      });
-      view.dispatch({ effects: setSearchQuery.of(sq) });
       command(view);
       setSearchInfo((prev) => ({ ...prev, ...countMatches(view) }));
     },
-    [getView]
+    [applyQuery]
   );
 
   const handleReplace = useCallback(
@@ -130,15 +128,11 @@ export function useSearch({ editorRef }: UseSearchOptions) {
   );
 
   const handleToggleCaseSensitive = useCallback(() => {
-    const newValue = !caseSensitiveRef.current;
-    caseSensitiveRef.current = newValue;
-    const current = getView();
-    if (!current) return;
-    // Re-apply the query CodeMirror is searching with the new case setting
-    const view = applyQuery(getSearchQuery(current.state).search, newValue);
+    caseSensitiveRef.current = !caseSensitiveRef.current;
+    const view = applyQuery();
     if (!view) return;
-    setSearchInfo({ ...countMatches(view), caseSensitive: newValue });
-  }, [getView, applyQuery]);
+    setSearchInfo({ ...countMatches(view), caseSensitive: caseSensitiveRef.current });
+  }, [applyQuery]);
 
   const open = useCallback(
     (withReplace: boolean) => {
@@ -155,6 +149,12 @@ export function useSearch({ editorRef }: UseSearchOptions) {
 
   const openSearch = useCallback(() => open(false), [open]);
   const openReplace = useCallback(() => open(true), [open]);
+
+  // The view's state started over and lost CodeMirror's copy of the query
+  // (#124). The query is empty whenever the bar is closed.
+  const handleViewReady = useCallback(() => {
+    if (queryRef.current) handleQueryChange(queryRef.current);
+  }, [handleQueryChange]);
 
   const closeSearch = useCallback(() => {
     setIsSearchOpen(false);
@@ -177,5 +177,6 @@ export function useSearch({ editorRef }: UseSearchOptions) {
     handleToggleCaseSensitive,
     handleReplace,
     handleReplaceAll,
+    handleViewReady,
   };
 }

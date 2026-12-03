@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { EditorView } from "@codemirror/view";
 import { homeDir } from "@tauri-apps/api/path";
 import { LivePreviewEditor } from "./components/LivePreviewEditor";
 import { SourceEditor } from "./components/SourceEditor";
@@ -12,7 +13,6 @@ import { ShortcutCheatsheet } from "./components/ShortcutCheatsheet";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarToggle } from "./components/SidebarToggle";
 import { useAutoSave } from "./hooks/useAutoSave";
-import { useEditorView } from "./hooks/useEditorView";
 import { useFile } from "./hooks/useFile";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useMenuEvents } from "./hooks/useMenuEvents";
@@ -25,7 +25,6 @@ import { parentDirFromPath, windowTitle } from "./utils/path";
 import type { ShortcutHandlers } from "./utils/shortcuts";
 import { captureEditorPosition } from "./utils/editorPosition";
 import type { EditorPosition } from "./utils/editorPosition";
-import type { EditorHandle } from "./types/editor";
 import type { SidebarTab } from "./types/toc";
 
 /** Mirror the persisted auto-save preference into the native menu checkbox. */
@@ -34,8 +33,10 @@ function pushAutoSaveMenuState() {
 }
 
 function App() {
-  const editorRef = useRef<EditorHandle>(null);
-  const getView = useEditorView(editorRef);
+  // The live CodeMirror view, filled in by the mounted editor. Read it per
+  // action through getView: Cmd+M destroys one view and builds the other.
+  const viewRef = useRef<EditorView | null>(null);
+  const getView = useCallback(() => viewRef.current, []);
   const {
     content,
     path,
@@ -78,10 +79,14 @@ function App() {
     pathRef.current = path;
   }, [path]);
 
-  const { headings, activeIndex, navigateToHeading, notifyDocChanged } = useToc({
-    editorRef,
-    sourceMode,
-    docVersion,
+  const {
+    headings,
+    activeIndex,
+    navigateToHeading,
+    notifyDocChanged,
+    handleViewReady: tocViewReady,
+  } = useToc({
+    getView,
     enabled: sidebarVisible && sidebarTab === "outline",
   });
 
@@ -211,7 +216,16 @@ function App() {
     handleToggleCaseSensitive,
     handleReplace,
     handleReplaceAll,
-  } = useSearch({ editorRef });
+    handleViewReady: searchViewReady,
+  } = useSearch({ getView });
+
+  const Editor = sourceMode ? SourceEditor : LivePreviewEditor;
+
+  // The editor's state started over; see EditorProps.onViewReady.
+  const handleViewReady = useCallback(() => {
+    searchViewReady();
+    tocViewReady();
+  }, [searchViewReady, tocViewReady]);
 
   // One handler per registry shortcut; keyboard chords and menu items
   // dispatch through the same map (ui/utils/shortcuts.ts).
@@ -355,23 +369,15 @@ function App() {
           )}
           {/* overflow hidden: .cm-scroller is the only intended scroll container */}
           <div style={{ height: "100%", overflow: "hidden" }}>
-            {sourceMode ? (
-              <SourceEditor
-                ref={editorRef}
-                defaultValue={handoff?.markdown ?? content}
-                docVersion={docVersion}
-                onChange={handleChange}
-                restorePosition={handoff?.position ?? null}
-              />
-            ) : (
-              <LivePreviewEditor
-                ref={editorRef}
-                defaultValue={handoff?.markdown ?? content}
-                docVersion={docVersion}
-                onChange={handleChange}
-                restorePosition={handoff?.position ?? null}
-              />
-            )}
+            {/* A different component type remounts: Cmd+M builds a new view. */}
+            <Editor
+              viewRef={viewRef}
+              defaultValue={handoff?.markdown ?? content}
+              docVersion={docVersion}
+              onChange={handleChange}
+              onViewReady={handleViewReady}
+              restorePosition={handoff?.position ?? null}
+            />
           </div>
         </div>
       </div>

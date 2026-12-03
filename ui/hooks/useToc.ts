@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
 import { EditorView } from "@codemirror/view";
-import type { EditorHandle } from "../types/editor";
 import type { TocHeading } from "../types/toc";
 import { activeHeadingIndex, editorHeadings, headingsEqual } from "../toc/extract";
-import { useEditorView } from "./useEditorView";
 
 const EXTRACT_DEBOUNCE_MS = 200;
 
 interface UseTocOptions {
-  editorRef: RefObject<EditorHandle | null>;
-  /** Effects re-key on this: Cmd+M destroys one EditorView and builds the other. */
-  sourceMode: boolean;
-  /** Bumped when the shell replaces the document (open/reload), never on keystrokes or saves. */
-  docVersion: number;
+  getView: () => EditorView | null;
   /** Sidebar visible with the outline tab active. Gates all extraction and listeners. */
   enabled: boolean;
 }
@@ -23,20 +16,18 @@ interface UseTocResult {
   activeIndex: number;
   navigateToHeading: (heading: TocHeading) => void;
   notifyDocChanged: () => void;
+  /** Wire to the editor's onViewReady: a new view or document re-keys the outline. */
+  handleViewReady: () => void;
 }
 
-export function useToc({
-  editorRef,
-  sourceMode,
-  docVersion,
-  enabled,
-}: UseTocOptions): UseTocResult {
+export function useToc({ getView, enabled }: UseTocOptions): UseTocResult {
+  // Bumped on each new view or document (EditorProps.onViewReady).
+  const [viewEpoch, setViewEpoch] = useState(0);
+  const handleViewReady = useCallback(() => setViewEpoch((n) => n + 1), []);
   const [headings, setHeadings] = useState<TocHeading[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const headingsRef = useRef<TocHeading[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const getView = useEditorView(editorRef);
 
   const computeActive = useCallback(() => {
     const view = getView();
@@ -83,19 +74,18 @@ export function useToc({
     debounceRef.current = setTimeout(extractNow, EXTRACT_DEBOUNCE_MS);
   }, [enabled, extractNow]);
 
-  // Open/reload and tab enable: extract immediately. view.setState on file
-  // open fires no update listener, so onChange never covers this path.
+  // New view or document, and tab enable: extract immediately. view.setState
+  // on file open fires no update listener, so onChange never covers this path.
   useEffect(() => {
     if (!enabled) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing headings from the editor document (external system); headingsEqual prevents cascading updates
     extractNow();
-  }, [enabled, sourceMode, docVersion, extractNow]);
+  }, [enabled, viewEpoch, extractNow]);
 
   // Cleanup-only: clears the pending extract on disable and unmount.
   useEffect(() => () => clearTimeout(debounceRef.current), [enabled]);
 
-  // Scroll-spy. Child effects run before parent effects, so after a Cmd+M
-  // swap the newly mounted editor's view already exists when this re-keys.
+  // Scroll-spy, re-bound to each new view.
   useEffect(() => {
     if (!enabled) return;
     const view = getView();
@@ -111,7 +101,7 @@ export function useToc({
       scroller.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(rafId);
     };
-  }, [enabled, sourceMode, getView, computeActive]);
+  }, [enabled, viewEpoch, getView, computeActive]);
 
   const navigateToHeading = useCallback(
     (heading: TocHeading) => {
@@ -128,5 +118,5 @@ export function useToc({
     [getView]
   );
 
-  return { headings, activeIndex, navigateToHeading, notifyDocChanged };
+  return { headings, activeIndex, navigateToHeading, notifyDocChanged, handleViewReady };
 }

@@ -18,6 +18,8 @@ declare global {
     __TAURI_MOCK_WRITES__?: MockWrite[];
     __TAURI_MOCK_OPENED_URLS__?: string[];
     __TAURI_MOCK_DIALOGS__?: MockDialog[];
+    __TAURI_MOCK_EMIT__?: (event: string, payload?: unknown) => void;
+    __TAURI_MOCK_FILES__?: Record<string, string>;
     __TAURI_INTERNALS__?: unknown;
     __TAURI_EVENT_PLUGIN_INTERNALS__?: unknown;
   }
@@ -77,10 +79,20 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
     window.__TAURI_MOCK_OPENED_URLS__ = openedUrls;
     const dialogs: MockDialog[] = [];
     window.__TAURI_MOCK_DIALOGS__ = dialogs;
+    // Per-path contents open_document reads; tests may change them.
+    const files: Record<string, string> = { ...cfg.fileContents };
+    window.__TAURI_MOCK_FILES__ = files;
 
     // --- Callback system (mirrors @tauri-apps/api/mocks) ---
     const callbacks = new Map<number, (data: unknown) => void>();
     let nextEventId = 1;
+    // Event listeners by event id, so tests can emit backend events.
+    const listeners = new Map<number, { event: string; handler: number }>();
+    window.__TAURI_MOCK_EMIT__ = (event, payload) => {
+      for (const [id, listener] of listeners) {
+        if (listener.event === event) callbacks.get(listener.handler)?.({ event, id, payload });
+      }
+    };
 
     function transformCallback(callback?: (data: unknown) => void, once = false): number {
       const identifier = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -106,7 +118,7 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
 
         case "open_document": {
           const path = args?.path as string;
-          return cfg.fileContents[path] ?? cfg.fileContent;
+          return files[path] ?? cfg.fileContent;
         }
 
         case "list_markdown_files":
@@ -174,10 +186,14 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
           return cfg.messageResponse;
 
         // Event plugin — listen returns an event ID
-        case "plugin:event|listen":
-          return nextEventId++;
+        case "plugin:event|listen": {
+          const id = nextEventId++;
+          listeners.set(id, { event: args?.event as string, handler: args?.handler as number });
+          return id;
+        }
 
         case "plugin:event|unlisten":
+          listeners.delete(args?.eventId as number);
           return undefined;
 
         // Window plugin
