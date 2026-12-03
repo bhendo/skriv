@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #118: Load mermaid only when a document has a diagram
+
+- **Status**: Completed on branch `perf/118-lazy-mermaid` (PR pending review)
+- **Description**: `renderer.ts`/`surface.ts` imported mermaid statically and `main.tsx` imports the renderer, so every window loaded mermaid at startup. `loadMermaid()` (memoized `import("mermaid")` plus `initialize()`, reset on failure) replaces `ensureMermaidInit()`; `surface.render()` awaits it and `reinitMermaid()` is a no-op until it has loaded. `ShortcutCheatsheet` imports `FORMATTING_SHORTCUTS` from `live-preview/keymap` instead of the barrel.
+- **URL**: https://github.com/bhendo/skriv/issues/118
+- **Notes**: Startup JS (entry + modulepreloads, measured from `ui/dist/index.html`): 20 files, 1626 KiB raw / 493 KiB gzip → 3 files, 1154 KiB / 359 KiB; entry chunk 886 → 814 kB. The rest of the entry is CodeMirror/React; the two remaining preloads are CodeMirror chunks. Cheatsheet test ~677 → ~518 ms (imports 44% → 27%). Writing the retry test showed that an error thrown by `initialize()` (not just a failed import) would have stuck the cached promise, so the reset is a `.catch` over the whole chain. The e2e loading test watches for Vite's pre-bundled `.vite/deps/mermaid` request (matching just `mermaid` would hit `ui/mermaid/*`) and fails with the static import. Review added an ESLint `@typescript-eslint/no-restricted-imports` rule (type imports allowed) so a static `mermaid` import fails `make check`, not just e2e in CI. It also caught that `reinitMermaid`'s chain had no `.catch`: a theme change during a failing load left an unhandled rejection. Lazy-loading the whole surface (panzoom, overlay) was measured at ~8 kB gzip and not worth making the widget's synchronous cache-hit path async.
+
 ### 2026-12-03 - #129: Clicking a link in a mermaid diagram navigates the app away from the document
 
 - **Status**: Completed on branch `bug/129-mermaid-link-navigation` (PR pending review)
