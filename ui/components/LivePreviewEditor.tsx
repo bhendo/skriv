@@ -25,8 +25,6 @@ import {
   horizonalRuleExtension,
   dashExtension,
   revealBlockOnArrowExtension,
-  clickLinkExtension,
-  defaultClickLinkHandler,
   fixedTabWidthExtension,
   softIndentExtension,
   codeBlockDecorationsExtension,
@@ -38,6 +36,7 @@ import {
   tablePreviewExtension,
   livePreviewFormattingKeymap,
   listIndentKeymap,
+  modClickLinkExtension,
   pointerAnchorExtension,
   seedTableLayout,
 } from "../live-preview";
@@ -99,8 +98,7 @@ export const LivePreviewEditor = forwardRef<EditorHandle, LivePreviewEditorProps
             horizonalRuleExtension, // upstream export name really is missing the "t"
             dashExtension,
             revealBlockOnArrowExtension,
-            clickLinkExtension,
-            defaultClickLinkHandler,
+            modClickLinkExtension,
             fixedTabWidthExtension,
             softIndentExtension,
             codeBlockDecorationsExtension,

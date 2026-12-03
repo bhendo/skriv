@@ -64,6 +64,7 @@ vi.mock("../../live-preview", () => ({
   tablePreviewExtension: {},
   livePreviewFormattingKeymap: [],
   listIndentKeymap: [],
+  modClickLinkExtension: [],
   pointerAnchorExtension: () => [],
   seedTableLayout: () => {},
 }));
@@ -77,8 +78,6 @@ vi.mock("@prosemark/core", () => ({
   horizonalRuleExtension: [],
   dashExtension: {},
   revealBlockOnArrowExtension: [],
-  clickLinkExtension: {},
-  defaultClickLinkHandler: {},
   fixedTabWidthExtension: {},
   softIndentExtension: {},
   codeBlockDecorationsExtension: {},

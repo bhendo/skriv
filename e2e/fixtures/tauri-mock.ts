@@ -10,6 +10,7 @@ declare global {
   // Mock globals injected into the page; scoped to the e2e tsconfig project.
   interface Window {
     __TAURI_MOCK_WRITES__?: MockWrite[];
+    __TAURI_MOCK_OPENED_URLS__?: string[];
     __TAURI_INTERNALS__?: unknown;
     __TAURI_EVENT_PLUGIN_INTERNALS__?: unknown;
   }
@@ -65,6 +66,8 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
 
     // Expose writes array so tests can read it
     window.__TAURI_MOCK_WRITES__ = writes;
+    const openedUrls: string[] = [];
+    window.__TAURI_MOCK_OPENED_URLS__ = openedUrls;
 
     // --- Callback system (mirrors @tauri-apps/api/mocks) ---
     const callbacks = new Map<number, (data: unknown) => void>();
@@ -169,6 +172,7 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
 
         // Opener plugin
         case "plugin:opener|open_url":
+          openedUrls.push(args?.url as string);
           return undefined;
 
         default:

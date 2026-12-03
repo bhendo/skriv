@@ -29,6 +29,11 @@ export async function getMockWrites(page: Page): Promise<MockWrite[]> {
   return page.evaluate(() => window.__TAURI_MOCK_WRITES__ ?? []);
 }
 
+/** URLs the app handed to the opener plugin, in order. */
+export async function getOpenedUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() => window.__TAURI_MOCK_OPENED_URLS__ ?? []);
+}
+
 /** Poll until at least one mocked write lands, then return all of them. */
 export async function waitForWrite(page: Page, timeout = 10_000): Promise<MockWrite[]> {
   await expect
