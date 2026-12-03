@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import { EditorView } from "@codemirror/view";
 import type { EditorHandle } from "../types/editor";
 import type { TocHeading } from "../types/toc";
-import { activeHeadingIndex, extractHeadings, headingsEqual } from "../toc/extract";
+import { activeHeadingIndex, editorHeadings, headingsEqual } from "../toc/extract";
 import { useEditorView } from "./useEditorView";
 
 const EXTRACT_DEBOUNCE_MS = 200;
@@ -65,7 +65,7 @@ export function useToc({
   const extractNow = useCallback(() => {
     const view = getView();
     if (!view) return;
-    const next = extractHeadings(view.state.doc.toString());
+    const next = editorHeadings(view.state);
     if (!headingsEqual(headingsRef.current, next)) {
       // Keep the ref fresh synchronously so the rAF scroll handler never
       // reads positions React hasn't committed yet.

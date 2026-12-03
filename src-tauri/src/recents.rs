@@ -39,12 +39,17 @@ impl RecentsStore {
         true
     }
 
-    /// Most-recent-first list, pruned of files that no longer exist.
+    /// Most-recent-first list, pruned of files that no longer exist. The
+    /// exists() checks run on a snapshot, outside the lock: one stale entry
+    /// on an unreachable mount can take seconds, and record_open must not
+    /// wait behind it (#119).
     pub fn list(&self) -> Vec<String> {
+        let snapshot = self.entries.lock().unwrap().clone();
+        let gone: Vec<PathBuf> = snapshot.into_iter().filter(|p| !p.exists()).collect();
+
         let mut entries = self.entries.lock().unwrap();
-        let before = entries.len();
-        entries.retain(|p| p.exists());
-        if entries.len() != before {
+        if !gone.is_empty() {
+            entries.retain(|p| !gone.contains(p));
             self.save(&entries);
         }
         entries

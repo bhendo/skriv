@@ -22,48 +22,45 @@ impl WindowState {
     pub fn record_self_write(&self) {
         *self.last_self_write.lock().unwrap() = Some(Instant::now());
     }
+}
 
-    /// `path` must already be canonical (callers hold a ValidatedPath), so it
-    /// matches the form find_by_path compares against.
-    pub fn watch<R: tauri::Runtime>(
-        &mut self,
-        path: &Path,
-        label: String,
-        app_handle: AppHandle<R>,
-    ) -> Result<(), String> {
-        let (tx, rx) = std::sync::mpsc::channel();
+/// Start watching `path` for changes made outside this window, emitting
+/// `file-changed` to `label` after a quiet period. Writes recorded in
+/// `last_self_write` are the window's own saves and stay silent.
+fn start_watcher<R: tauri::Runtime>(
+    path: &Path,
+    label: String,
+    last_self_write: Arc<Mutex<Option<Instant>>>,
+    app_handle: AppHandle<R>,
+) -> Result<RecommendedWatcher, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
 
-        let mut watcher = recommended_watcher(move |res: Result<notify::Event, _>| {
-            if let Ok(event) = res {
-                if matches!(event.kind, EventKind::Modify(_)) {
-                    let _ = tx.send(());
-                }
+    let mut watcher = recommended_watcher(move |res: Result<notify::Event, _>| {
+        if let Ok(event) = res {
+            if matches!(event.kind, EventKind::Modify(_)) {
+                let _ = tx.send(());
             }
-        })
-        .map_err(|e| format!("Failed to create watcher: {}", e))?;
+        }
+    })
+    .map_err(|e| format!("Failed to create watcher: {}", e))?;
 
-        watcher
-            .watch(path, RecursiveMode::NonRecursive)
-            .map_err(|e| format!("Failed to watch '{}': {}", path.display(), e))?;
+    watcher
+        .watch(path, RecursiveMode::NonRecursive)
+        .map_err(|e| format!("Failed to watch '{}': {}", path.display(), e))?;
 
-        let last_self_write = self.last_self_write.clone();
-        std::thread::spawn(move || {
-            crate::watcher::run_debounce_loop(rx, Duration::from_millis(DEBOUNCE_MS), move || {
-                let suppress = last_self_write.lock().unwrap().is_some_and(|t| {
-                    t.elapsed() < Duration::from_millis(SELF_WRITE_SUPPRESSION_MS)
-                });
-                if !suppress {
-                    let _ = app_handle.emit_to(&label, "file-changed", ());
-                }
-            });
+    std::thread::spawn(move || {
+        crate::watcher::run_debounce_loop(rx, Duration::from_millis(DEBOUNCE_MS), move || {
+            let suppress = last_self_write
+                .lock()
+                .unwrap()
+                .is_some_and(|t| t.elapsed() < Duration::from_millis(SELF_WRITE_SUPPRESSION_MS));
+            if !suppress {
+                let _ = app_handle.emit_to(&label, "file-changed", ());
+            }
         });
+    });
 
-        // Swap only after the new watch is live, so any failure above leaves
-        // the previous watch untouched. Dropping the old watcher stops it.
-        self.watcher = Some(watcher);
-
-        Ok(())
-    }
+    Ok(watcher)
 }
 
 /// Find the window that has `path` open and focus it. Returns its label.
@@ -130,19 +127,32 @@ impl WindowManager {
     /// Watch `path` for `label` and update the path→window mapping as one
     /// step: the mapping changes only after the watch is live, so a failed
     /// watch can never leave it claiming a file the window doesn't show.
-    /// `path` must be canonical (callers hold a ValidatedPath).
+    /// `path` must be canonical (callers hold a ValidatedPath), so it matches
+    /// the form find_by_path compares against.
+    ///
+    /// Starting a watcher spawns threads and waits on FSEvents, and stopping
+    /// the old one joins its thread, so both happen outside the windows lock
+    /// (#119); only the swap holds it.
     pub fn watch_and_track<R: tauri::Runtime>(
         &self,
         label: &str,
         path: &Path,
         app_handle: AppHandle<R>,
     ) -> Result<(), String> {
-        self.with_state_mut(label, |state| {
-            state.watch(path, label.to_string(), app_handle)?;
+        const NOT_FOUND: &str = "Window not found";
+        let last_self_write = self
+            .get_state(label, |state| state.last_self_write.clone())
+            .ok_or(NOT_FOUND)?;
+        let watcher = start_watcher(path, label.to_string(), last_self_write, app_handle)?;
+        let old = {
+            let mut windows = self.windows.lock().unwrap();
+            // If the window closed meanwhile, the guard drops before `watcher`.
+            let state = windows.get_mut(label).ok_or(NOT_FOUND)?;
             state.file_path = Some(path.to_path_buf());
-            Ok(())
-        })
-        .unwrap_or(Err("Window not found".to_string()))
+            state.watcher.replace(watcher)
+        };
+        drop(old); // after the lock: stopping a watcher joins its thread
+        Ok(())
     }
 
     /// Drop a path→window mapping that a failed open left unfulfilled.
@@ -248,17 +258,52 @@ mod tests {
         let file = dir.path().join("watched.md");
         std::fs::write(&file, "").unwrap();
 
-        let mut state = WindowState::default();
+        let mgr = WindowManager::default();
+        mgr.register("win-0");
         let app = tauri::test::mock_app();
-        state
-            .watch(&file, "win-0".into(), app.handle().clone())
+        mgr.watch_and_track("win-0", &file, app.handle().clone())
             .unwrap();
 
         let missing = dir.path().join("missing.md");
-        let result = state.watch(&missing, "win-0".into(), app.handle().clone());
+        let result = mgr.watch_and_track("win-0", &missing, app.handle().clone());
 
         assert!(result.is_err());
-        assert!(state.watcher.is_some());
+        assert!(mgr.get_state("win-0", |s| s.watcher.is_some()).unwrap());
+        assert_eq!(mgr.find_by_path(&file), Some("win-0".to_string()));
+    }
+
+    #[test]
+    fn watching_a_new_file_replaces_the_mapping() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.md");
+        let second = dir.path().join("second.md");
+        std::fs::write(&first, "").unwrap();
+        std::fs::write(&second, "").unwrap();
+
+        let mgr = WindowManager::default();
+        mgr.register("win-0");
+        let app = tauri::test::mock_app();
+        mgr.watch_and_track("win-0", &first, app.handle().clone())
+            .unwrap();
+        mgr.watch_and_track("win-0", &second, app.handle().clone())
+            .unwrap();
+
+        assert_eq!(mgr.find_by_path(&first), None);
+        assert_eq!(mgr.find_by_path(&second), Some("win-0".to_string()));
+    }
+
+    #[test]
+    fn watch_and_track_for_unknown_window_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("orphan.md");
+        std::fs::write(&file, "").unwrap();
+
+        let mgr = WindowManager::default();
+        let app = tauri::test::mock_app();
+        let result = mgr.watch_and_track("gone", &file, app.handle().clone());
+
+        assert!(result.is_err());
+        assert_eq!(mgr.find_by_path(&file), None);
     }
 
     #[test]

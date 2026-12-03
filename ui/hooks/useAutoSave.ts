@@ -39,8 +39,9 @@ export function useAutoSave({ hasPath, isModified, onSave }: UseAutoSaveOptions)
   const fire = useCallback(async () => {
     if (!shouldAutoSave() || !isModifiedRef.current) return;
     if (savingRef.current) {
-      // A save is already in flight; concurrent writes to the same path can
-      // land out of order. Try again after another interval.
+      // A save is already in flight. useFile would queue this one behind it,
+      // but on a slow volume every typing pause would add another write to
+      // the queue. Try again after another interval.
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(fire, AUTO_SAVE_DEBOUNCE_MS);
       return;

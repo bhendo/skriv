@@ -31,6 +31,7 @@ docs/plans/       # Design doc and implementation plan
 - **ValidatedPath** (`src-tauri/src/validated_path.rs`) — all file I/O commands validate and canonicalize paths, restricting to `.md`/`.markdown` files only
 - **Dynamic asset scoping** (`src-tauri/src/scope.rs`) — asset protocol scope starts empty; the parent directory of each opened file is added non-recursively (ADR-005 removed the former sensitive-dir blocklist)
 - **Windows never navigate** (ADR-007) — `src-tauri/src/navigation.rs` cancels any navigation off the app's own page and every `window.open`; the page opens links itself on Mod-click via `openExternalUrl`
+- **File I/O off the main thread** (#119) — commands that touch the disk run their work through `blocking_io()` in `src-tauri/src/commands.rs`; `useFile` issues a window's document commands one at a time, since the backend no longer orders them
 - **Self-write suppression** in file watcher — prevents save from triggering spurious "reload?" prompts
 
 ## Commands
