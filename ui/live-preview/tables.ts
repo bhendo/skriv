@@ -5,7 +5,8 @@ import { sourceMarkdownParser } from "../markdown/parser";
 import { focusWidgetSource, fullLineRange } from "./fold-widget";
 import { pinScrollHandler } from "./pointer-anchor";
 import { isModKey } from "../utils/platform";
-import { linkDestination, openExternalUrl } from "./open-link";
+import { openExternalUrl } from "../utils/openExternal";
+import { linkDestination } from "./open-link";
 
 // Source offset (into the table's source text) where each rendered text node
 // and cell starts. Every text node in a preview is a verbatim slice of the

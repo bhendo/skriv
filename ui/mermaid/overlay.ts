@@ -1,4 +1,5 @@
 import createPanZoom, { type PanZoom } from "panzoom";
+import { guardDiagramLinks } from "./links";
 
 // Intentionally defines its own Transform/Dimensions interfaces rather than
 // importing panzoom's Transform — keeps overlay.ts decoupled from panzoom
@@ -112,6 +113,7 @@ export function openOverlay(options: OverlayOptions): OverlayHandle {
   const content = document.createElement("div");
   content.className = "mermaid-overlay-content";
   overlay.appendChild(content);
+  guardDiagramLinks(content);
 
   const wrapper = document.createElement("div");
   wrapper.className = "mermaid-overlay-wrapper";

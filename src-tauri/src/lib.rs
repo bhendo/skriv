@@ -1,5 +1,6 @@
 mod commands;
 mod menu;
+mod navigation;
 mod platform;
 mod recents;
 mod scope;

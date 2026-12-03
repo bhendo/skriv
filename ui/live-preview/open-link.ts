@@ -3,11 +3,8 @@ import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { markdownTags } from "@prosemark/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "../utils/openExternal";
 import { isModKey } from "../utils/platform";
-
-/** Schemes the opener plugin's default scope lets the app hand to the OS. */
-const OPENABLE_URL = /^(?:https?|mailto|tel):/i;
 
 /**
  * Where a `Link` or `URL` node points: an inline link's `URL` child, or a
@@ -35,16 +32,6 @@ export function linkUrlAt(state: EditorState, pos: number): string | undefined {
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
   while (node && node.name !== "URL" && node.name !== "Link") node = node.parent;
   return node ? linkDestination(node, (from, to) => state.sliceDoc(from, to)) : undefined;
-}
-
-/**
- * Open `url` in its default app when its scheme is one the app may open.
- * Returns whether it did, so a caller can fall back to its own click handling.
- */
-export function openExternalUrl(url: string | undefined): boolean {
-  if (!url || !OPENABLE_URL.test(url)) return false;
-  openUrl(url).catch((err: unknown) => console.error(`Failed to open ${url}:`, err));
-  return true;
 }
 
 /** Mark the modifier on the editor so the theme can show a pointer over links. */

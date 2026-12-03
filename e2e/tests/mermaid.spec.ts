@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { test, expect } from "../fixtures";
+import { test, expect, MOD, getOpenedUrls } from "../fixtures";
 
 const MERMAID_CONTENT = `# Diagram Test
 
@@ -105,6 +105,62 @@ test.describe("Mermaid diagram rendering", () => {
     // The widget unfolds to the raw fence for editing
     await expect(page.locator(".cm-mermaid-block")).toHaveCount(0);
     await expect(page.locator(".live-preview-editor .cm-content")).toContainText("graph TD");
+  });
+});
+
+const LINKED_MERMAID_CONTENT = `# Linked Diagram
+
+\`\`\`mermaid
+graph TD
+    A[Docs] --> B[End]
+    click A href "https://docs.test/"
+\`\`\`
+`;
+
+// Mermaid renders \`click X href\` nodes as SVG anchors; following one would
+// replace the app, unsaved edits included (#129).
+test.describe("Mermaid diagram links", () => {
+  test.beforeEach(async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/tmp/test.md", fileContent: LINKED_MERMAID_CONTENT });
+    await expect(page.locator(".cm-mermaid-block svg")).toBeVisible({ timeout: 10_000 });
+  });
+
+  test("a plain click on a linked node edits the diagram without navigating", async ({ page }) => {
+    const url = page.url();
+    await page.locator(".cm-mermaid-block svg a", { hasText: "Docs" }).click();
+
+    await expect(page.locator(".cm-mermaid-block")).toHaveCount(0);
+    await expect(page.locator(".live-preview-editor .cm-content")).toContainText("click A href");
+    expect(page.url()).toBe(url);
+    expect(await getOpenedUrls(page)).toEqual([]);
+  });
+
+  test("Mod-click on a linked node opens it and keeps the diagram", async ({ page }) => {
+    const url = page.url();
+    await page.locator(".cm-mermaid-block svg a", { hasText: "Docs" }).click({ modifiers: [MOD] });
+
+    await expect.poll(() => getOpenedUrls(page)).toEqual(["https://docs.test/"]);
+    // panzoom reports a click ~300ms after it happens; outlast that before
+    // checking the diagram didn't switch to editing.
+    await page.waitForTimeout(500);
+    await expect(page.locator(".cm-mermaid-block svg")).toBeVisible();
+    expect(page.url()).toBe(url);
+  });
+
+  test("links in the expanded overlay open only on Mod-click", async ({ page }) => {
+    const url = page.url();
+    const block = page.locator(".cm-mermaid-block");
+    await block.locator(".mermaid-svg-container").hover();
+    await block.locator(".mermaid-inline-toolbar button[aria-label='Expand diagram']").click();
+    const link = page.locator(".mermaid-overlay svg a", { hasText: "Docs" });
+    await expect(link).toBeVisible({ timeout: 5_000 });
+
+    await link.click();
+    await link.click({ modifiers: [MOD] });
+
+    await expect.poll(() => getOpenedUrls(page)).toEqual(["https://docs.test/"]);
+    await expect(page.locator(".mermaid-overlay")).toBeVisible();
+    expect(page.url()).toBe(url);
   });
 });
 

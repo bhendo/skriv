@@ -196,9 +196,13 @@ impl WindowManager {
         label: &str,
     ) -> Result<tauri::WebviewWindow, String> {
         let url = tauri::WebviewUrl::App("index.html".into());
+        let nav_app = app.clone();
         let window = tauri::webview::WebviewWindowBuilder::new(app, label, url)
             .title("Untitled")
             .inner_size(900.0, 700.0)
+            // Windows stay on the app (#129, ADR-007); the page opens links.
+            .on_navigation(move |url| crate::navigation::allow_navigation(&nav_app, url))
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
             .build()
             .map_err(|e| format!("Failed to create window: {}", e))?;
         let _ = window.set_focus();

@@ -1,15 +1,8 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { livePreviewMarkdown } from "../../markdown/language";
-import { linkUrlAt, openExternalUrl } from "../../live-preview/open-link";
-
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
-
-afterEach(() => {
-  vi.mocked(openUrl).mockClear();
-});
+import { linkUrlAt } from "../../live-preview/open-link";
 
 /** The URL linkUrlAt finds inside `doc` at the first occurrence of `at`. */
 function urlAt(doc: string, at: string): string | undefined {
@@ -47,22 +40,5 @@ describe("linkUrlAt", () => {
   it("is undefined off a link and for reference links", () => {
     expect(urlAt("plain words", "words")).toBeUndefined();
     expect(urlAt("[ref link][r]\n\n[r]: https://g.test\n", "ref")).toBeUndefined();
-  });
-});
-
-describe("openExternalUrl", () => {
-  it("opens the schemes the opener's default scope allows", () => {
-    for (const url of ["https://a.test", "http://a.test", "mailto:me@a.test", "tel:+15555550100"]) {
-      expect(openExternalUrl(url)).toBe(true);
-      expect(openUrl).toHaveBeenLastCalledWith(url);
-    }
-  });
-
-  it("leaves relative paths and other schemes alone", () => {
-    for (const url of ["other.md", "#heading", "file:///etc/hosts", "javascript:alert(1)", ""]) {
-      expect(openExternalUrl(url)).toBe(false);
-    }
-    expect(openExternalUrl(undefined)).toBe(false);
-    expect(openUrl).not.toHaveBeenCalled();
   });
 });

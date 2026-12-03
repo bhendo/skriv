@@ -2,6 +2,25 @@
 
 ## Entries
 
+### ADR-007: App windows never navigate; the page opens links (2026-12-03)
+
+**Context:**
+
+- A mermaid `click X href` node renders as an SVG `<a>`; clicking it navigated the whole webview to the link, replacing the editor along with unsaved edits (#129). Mermaid's `strict` mode keeps sanitized hrefs and drops `_blank`; `sandbox` forces `_top`, which navigates the app itself
+- Links open on Mod-click only, through the opener plugin (#127); a plain click edits
+- The e2e suite runs the frontend in a plain browser, so Rust-only behavior is invisible to it
+
+**Decision:**
+
+- Two layers. Rust (`src-tauri/src/navigation.rs`, installed in `build_window`): `on_navigation` allows only the app's own page and `on_new_window` always denies, so no link or library can replace the editor or open a stray webview. Rust opens nothing
+- The page decides what opens: editor links (`ui/live-preview/open-link.ts`), table links, and diagram links (`ui/mermaid/links.ts`) cancel the click and call `openExternalUrl` (`ui/utils/openExternal.ts`) on Mod-click
+
+**Consequences:**
+
+- Neither layer is redundant: without the page guard a plain click on a diagram link would be silently cancelled (and the diagram would still switch to editing); without the Rust guard any unguarded link would replace the app
+- A link the page doesn't handle does nothing rather than opening, so new clickable content needs a page-side Mod-click handler
+- The app-page check mirrors Tauri's private `Webview::is_local_url`; revisit it on Tauri upgrades or if a custom protocol starts serving pages
+
 ### ADR-006: Stable Rust with a shared Cargo build dir (2026-12-01)
 
 **Context:**
