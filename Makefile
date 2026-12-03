@@ -74,4 +74,4 @@ clean:
 	cd src-tauri && cargo clean
 
 icon:
-	node src-tauri/icons/render-icon.mjs
+	pnpm exec node src-tauri/icons/render-icon.mjs
