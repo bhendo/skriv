@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #134: Save As and Open dialogs don't start in the current file's folder
+
+- **Status**: Completed on branch `bug/134-dialog-default-folder` (PR pending review)
+- **Description**: `handleSaveAs` and `handleOpen` (`ui/App.tsx`) called the dialog plugin with only a file-type filter, so macOS started at the last folder used or ~/Documents. Save As now passes the open document's path as `defaultPath` (the plugin starts in its folder with the name filled in), and Open passes its folder. An untitled window passes nothing and keeps the system default.
+- **URL**: https://github.com/bhendo/skriv/issues/134
+- **Notes**: Found while testing #119's release build. The e2e Tauri mock now records file dialog calls (`getDialogs()`); the Save As/Open test fails on the old `App.tsx`.
+
 ### 2026-12-03 - #119: Move file I/O off the main thread; stop re-parsing for the outline
 
 - **Status**: Completed on branch `perf/119-file-io-off-main-thread` (PR pending review)
