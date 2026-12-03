@@ -1,4 +1,6 @@
 [tools]
 node = "lts"
+# Puts pnpm on PATH (Node 25+ no longer ships corepack). pnpm then switches
+# to package.json's "packageManager" version, so bump it there, not here.
 pnpm = "latest"
 rust = { version = "stable", components = "rust-analyzer" }
