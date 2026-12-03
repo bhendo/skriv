@@ -9,30 +9,10 @@ export const ErrorBanner: FC<ErrorBannerProps> = ({ message, onDismiss }) => {
   if (!message) return null;
 
   return (
-    <div
-      style={{
-        padding: "8px 16px",
-        backgroundColor: "var(--skriv-color-surface-low)",
-        borderBottom: "1px solid var(--skriv-color-outline)",
-        color: "var(--skriv-color-error)",
-        fontSize: 13,
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-      }}
-    >
+    <div className="banner error" role="alert">
       <span>{message}</span>
-      <button
-        onClick={onDismiss}
-        style={{
-          background: "none",
-          border: "none",
-          cursor: "pointer",
-          color: "var(--skriv-color-error)",
-          fontSize: 16,
-        }}
-      >
-        x
+      <button className="icon-btn" onClick={onDismiss} aria-label="Dismiss">
+        &#x2715;
       </button>
     </div>
   );

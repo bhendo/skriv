@@ -17,7 +17,7 @@ fn is_app_page(url: &Url, dev_url: Option<&Url>) -> bool {
 }
 
 /// `on_navigation` policy: only the app's own page may load.
-pub fn allow_navigation(app: &AppHandle, url: &Url) -> bool {
+pub fn allow_navigation<R: tauri::Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
     let dev_url = if tauri::is_dev() {
         app.config().build.dev_url.as_ref()
     } else {

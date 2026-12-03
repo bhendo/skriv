@@ -1,5 +1,5 @@
 use crate::validated_path::ValidatedPath;
-use crate::window_manager::WindowManager;
+use crate::window_manager::{focus_window_for_path, WindowManager};
 use tauri::Manager;
 
 /// Run a command's file-system work on the blocking thread pool (#119). A
@@ -129,7 +129,7 @@ pub fn get_opened_file(
 pub async fn focus_existing_window(path: String, window: tauri::Window) -> Result<bool, String> {
     let validated = blocking_io(move || ValidatedPath::new(&path)).await?;
     Ok(
-        crate::window_manager::focus_window_for_path(window.app_handle(), validated.as_path())
+        focus_window_for_path(window.app_handle(), validated.as_path())
             .is_some_and(|label| label != window.label()),
     )
 }
@@ -198,30 +198,18 @@ pub async fn create_window(
     app_handle: tauri::AppHandle,
     manager: tauri::State<'_, WindowManager>,
 ) -> Result<String, String> {
-    // Check if the file is already open in another window
-    let canonical = if let Some(p) = path {
-        let validated = blocking_io(move || ValidatedPath::new(&p)).await?;
-        let c = validated.as_path().to_path_buf();
-        if let Some(existing_label) = manager.find_by_path(&c) {
-            if let Some(win) = app_handle.get_webview_window(&existing_label) {
-                let _ = win.set_focus();
+    let file_path = match path {
+        Some(p) => {
+            let validated = blocking_io(move || ValidatedPath::new(&p)).await?;
+            // Already open in a window: bring that one forward instead.
+            if let Some(label) = focus_window_for_path(&app_handle, validated.as_path()) {
+                return Ok(label);
             }
-            return Ok(existing_label);
+            Some(validated.as_path().to_path_buf())
         }
-        Some(c)
-    } else {
-        None
+        None => None,
     };
-
-    let label = manager.next_label();
-    crate::window_manager::WindowManager::build_window(&app_handle, &label)?;
-    manager.register(&label);
-
-    if let Some(c) = canonical {
-        manager.set_file_path(&label, Some(c));
-    }
-
-    Ok(label)
+    manager.open_window(&app_handle, file_path)
 }
 
 #[tauri::command]

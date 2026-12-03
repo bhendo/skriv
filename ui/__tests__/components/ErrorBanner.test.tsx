@@ -11,16 +11,16 @@ describe("ErrorBanner", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("renders the error message", () => {
+  it("announces the error message", () => {
     render(<ErrorBanner message="Something went wrong" onDismiss={vi.fn()} />);
-    expect(screen.queryByText("Something went wrong")).not.toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
   });
 
   it("calls onDismiss when dismiss button is clicked", async () => {
     const onDismiss = vi.fn();
     render(<ErrorBanner message="Error" onDismiss={onDismiss} />);
 
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
     expect(onDismiss).toHaveBeenCalledOnce();
   });

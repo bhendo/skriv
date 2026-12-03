@@ -7,14 +7,14 @@ import {
   getCachedSvg,
   cacheSvg,
 } from "./renderer";
+import { openOverlay, type OverlayHandle } from "./overlay";
 import {
-  openOverlay,
   computeDiagramCenter,
   computeTransformForContainer,
-  computeFitToView,
   createPanZoomWithTransform,
-} from "./overlay";
-import type { OverlayHandle, Transform } from "./overlay";
+  panZoomControls,
+  toolbarButton,
+} from "./panzoom";
 import { guardDiagramLinks, isModClickOnLink } from "./links";
 
 export interface MermaidSurface {
@@ -52,29 +52,19 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
   svgWrapper.className = "mermaid-svg-wrapper";
   svgContainer.appendChild(svgWrapper);
 
-  const inlineToolbar = document.createElement("div");
-  inlineToolbar.className = "mermaid-inline-toolbar";
-
-  function makeInlineButton(text: string, label: string): HTMLButtonElement {
-    const btn = document.createElement("button");
-    btn.textContent = text;
-    btn.setAttribute("aria-label", label);
-    return btn;
-  }
-
-  const fitBtn = makeInlineButton("⊞", "Fit to view");
-  const zoomInBtn = makeInlineButton("+", "Zoom in");
-  const zoomOutBtn = makeInlineButton("−", "Zoom out");
-  const expandBtn = makeInlineButton("⤢", "Expand diagram");
-
-  inlineToolbar.append(fitBtn, zoomInBtn, zoomOutBtn, expandBtn);
-  svgContainer.appendChild(inlineToolbar);
-
   let pzInstance: ReturnType<typeof createPanZoomWithTransform> | null = null;
   let overlayHandle: OverlayHandle | null = null;
   let lastSvg = "";
   let lastRenderedContent = "";
   let disposed = false;
+
+  const inlineToolbar = document.createElement("div");
+  inlineToolbar.className = "mermaid-inline-toolbar";
+  inlineToolbar.append(
+    ...panZoomControls(() => pzInstance, svgContainer).buttons,
+    toolbarButton("⤢", "Expand diagram", expand)
+  );
+  svgContainer.appendChild(inlineToolbar);
 
   function disposePanZoom(): void {
     if (pzInstance) {
@@ -92,7 +82,10 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
     if (!hostsDiagram) svgContainer.style.height = "";
   }
 
-  function attachPanZoom(overrideTransform?: Transform): void {
+  /** Fit the diagram to the block's width (never upscaling) and size the
+   *  block to it; `center`, a point in diagram coordinates, defaults to the
+   *  diagram's middle. */
+  function attachPanZoom(center?: { x: number; y: number }): void {
     disposePanZoom();
     // Clear stale CSS transform left by the previous panzoom instance so
     // getBoundingClientRect returns the SVG's natural dimensions.
@@ -101,12 +94,10 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
     if (!svgEl) return;
 
     const containerWidth = svgContainer.clientWidth;
-    const svgRect = svgEl.getBoundingClientRect();
-    const svgWidth = svgRect.width;
-    const svgHeight = svgRect.height;
+    const { width: svgWidth, height: svgHeight } = svgEl.getBoundingClientRect();
     if (svgWidth === 0 || svgHeight === 0) return;
 
-    const scale = overrideTransform?.scale ?? Math.min(containerWidth / svgWidth, 1);
+    const scale = Math.min(containerWidth / svgWidth, 1);
 
     // Size container height to fit the scaled diagram (capped at 80vh)
     const fittedHeight = svgHeight * scale + 32;
@@ -114,16 +105,16 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
     const containerH = Math.min(fittedHeight, maxHeight);
     svgContainer.style.height = `${containerH}px`;
 
-    const offsetX = overrideTransform?.x ?? (containerWidth - svgWidth * scale) / 2;
-    const offsetY = overrideTransform?.y ?? (containerH - svgHeight * scale) / 2;
-
     pzInstance = createPanZoomWithTransform(
       svgWrapper,
-      { x: offsetX, y: offsetY, scale },
+      computeTransformForContainer(
+        center ?? { x: svgWidth / 2, y: svgHeight / 2 },
+        { width: containerWidth, height: containerH },
+        scale
+      ),
       {
         onClick: (e: Event) => {
           if (overlayHandle || isModClickOnLink(e)) return;
-          if (e.target instanceof globalThis.Node && inlineToolbar.contains(e.target)) return;
           opts.onActivate();
         },
       }
@@ -132,49 +123,17 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
 
   // The widget may not be attached/laid out yet when a render resolves
   // (CodeMirror mounts widget DOM after toDOM returns); retry once.
-  function attachPanZoomWhenSized(overrideTransform?: Transform): void {
+  function attachPanZoomWhenSized(): void {
     if (svgContainer.clientWidth > 0) {
-      attachPanZoom(overrideTransform);
+      attachPanZoom();
       return;
     }
     requestAnimationFrame(() => {
-      if (!disposed && svgContainer.clientWidth > 0) attachPanZoom(overrideTransform);
+      if (!disposed && svgContainer.clientWidth > 0) attachPanZoom();
     });
   }
 
-  fitBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (!pzInstance) return;
-    const svgEl = svgWrapper.querySelector("svg");
-    if (!svgEl) return;
-    const svgRect = svgEl.getBoundingClientRect();
-    const t = pzInstance.getTransform();
-    const naturalW = svgRect.width / t.scale;
-    const naturalH = svgRect.height / t.scale;
-    const fit = computeFitToView(
-      { width: naturalW, height: naturalH },
-      { width: svgContainer.clientWidth, height: svgContainer.clientHeight }
-    );
-    pzInstance.zoomAbs(0, 0, fit.scale);
-    pzInstance.moveTo(fit.x, fit.y);
-  });
-
-  zoomInBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (!pzInstance) return;
-    pzInstance.zoomTo(svgContainer.clientWidth / 2, svgContainer.clientHeight / 2, 1.5);
-  });
-
-  zoomOutBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (!pzInstance) return;
-    pzInstance.zoomTo(svgContainer.clientWidth / 2, svgContainer.clientHeight / 2, 0.67);
-  });
-
-  expandBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-
+  function expand(): void {
     if (!pzInstance || !lastSvg) return;
 
     const transform = pzInstance.getTransform();
@@ -187,33 +146,14 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
       svgHtml: lastSvg,
       initialTransform: transform,
       inlineContainerDimensions: inlineDims,
+      // Come back centered where the overlay left off, at the inline fit:
+      // the overlay's zoom would make the block jump in height.
       onClose: (overlayTransform, overlayDims) => {
-        // Preserve the diagram center point from the overlay, but use the
-        // inline's default scale (fit-to-width). Using the overlay's scale
-        // would produce jarring height/zoom changes since the inline
-        // container is much smaller than the overlay.
-        const svgEl = svgWrapper.querySelector("svg");
-        if (!svgEl) {
-          attachPanZoom();
-          overlayHandle = null;
-          return;
-        }
-        const svgRect = svgEl.getBoundingClientRect();
-        const currentScale = pzInstance?.getTransform().scale ?? 1;
-        const naturalWidth = svgRect.width / currentScale;
-        const inlineScale = Math.min(svgContainer.clientWidth / naturalWidth, 1);
-
-        const center = computeDiagramCenter(overlayTransform, overlayDims);
-        const inlineTransform = computeTransformForContainer(
-          center,
-          { width: svgContainer.clientWidth, height: svgContainer.clientHeight },
-          inlineScale
-        );
-        attachPanZoom(inlineTransform);
         overlayHandle = null;
+        attachPanZoom(computeDiagramCenter(overlayTransform, overlayDims));
       },
     });
-  });
+  }
 
   guardDiagramLinks(svgContainer);
 

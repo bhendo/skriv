@@ -175,7 +175,11 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
 
     app.on_menu_event(|app, event| match event.id().as_ref() {
         // New Window needs no frontend state — go straight to window creation.
-        "new-window" => crate::open_or_focus_paths(app, vec![]),
+        "new-window" => {
+            let _ = app
+                .state::<crate::window_manager::WindowManager>()
+                .open_window(app, None);
+        }
         "quit" => crate::request_quit(app),
         "open" => emit_to_focused(app, "menu-open"),
         "save" => emit_to_focused(app, "menu-save"),
