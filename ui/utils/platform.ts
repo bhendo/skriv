@@ -6,3 +6,8 @@
 export function isMacPlatform(): boolean {
   return navigator.userAgent.includes("Mac");
 }
+
+/** Cmd on macOS, Ctrl elsewhere: CodeMirror's Mod, as in Mod-click. */
+export function isModKey(event: MouseEvent | KeyboardEvent): boolean {
+  return isMacPlatform() ? event.metaKey : event.ctrlKey;
+}

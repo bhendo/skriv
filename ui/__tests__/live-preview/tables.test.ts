@@ -140,6 +140,17 @@ describe("renderTablePreview", () => {
     ]);
   });
 
+  it("keeps each link's destination in data-href for Mod-click (#127)", () => {
+    const td = cell("[t](https://a.test) <https://b.test> www.c.test [r][ref]");
+    const links = [...td.querySelectorAll<HTMLElement>(".cm-table-link")];
+    expect(links.map((l) => [l.textContent, l.dataset.href])).toEqual([
+      ["t", "https://a.test"],
+      ["https://b.test", "https://b.test"],
+      ["www.c.test", "http://www.c.test"],
+      ["r", undefined],
+    ]);
+  });
+
   it("shows only a link's or image's label, hiding its destination", () => {
     expect(cell('[t](https://c.test "T")').textContent).toBe("t");
     expect(cell('![alt](d.png "T")').textContent).toBe("alt");

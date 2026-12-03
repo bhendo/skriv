@@ -4,6 +4,8 @@ import type { SyntaxNode } from "@lezer/common";
 import { sourceMarkdownParser } from "../markdown/parser";
 import { focusWidgetSource, fullLineRange } from "./fold-widget";
 import { pinScrollHandler } from "./pointer-anchor";
+import { isModKey } from "../utils/platform";
+import { linkDestination, openExternalUrl } from "./open-link";
 
 // Source offset (into the table's source text) where each rendered text node
 // and cell starts. Every text node in a preview is a verbatim slice of the
@@ -117,8 +119,10 @@ function renderInlineNode(source: string, node: SyntaxNode): HTMLElement {
   const el = document.createElement(INLINE_TAGS[node.name] ?? "span");
   if (LINK_NODES.has(node.name)) {
     // Styled span, not an anchor — a real href would navigate the webview
-    // away from the app on click.
+    // away from the app on click. Mod-click opens data-href instead.
     el.className = "cm-table-link";
+    const href = linkDestination(node, (from, to) => source.slice(from, to));
+    if (href) el.dataset.href = href;
   }
   appendInline(source, node, el);
   return el;
@@ -436,6 +440,9 @@ class TableWidget extends WidgetType {
     // table source, which unfolds the widget back to editable pipe syntax.
     dom.addEventListener("mousedown", (e) => {
       e.preventDefault();
+      const link =
+        e.target instanceof Element ? e.target.closest<HTMLElement>("[data-href]") : null;
+      if (link && e.button === 0 && isModKey(e) && openExternalUrl(link.dataset.href)) return;
       focusWidgetSource(view, dom, { offset: tableSourceOffset(dom, e), clientY: e.clientY });
     });
     return dom;
