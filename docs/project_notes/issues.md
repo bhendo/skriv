@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #145: Make parallel worktrees safe
+
+- **Status**: Completed on branch `chore/145-parallel-worktrees` (PR pending review)
+- **Description**: We stopped working in worktrees because each one rebuilt the Rust dependencies. ADR-006 (#113) already fixed that. In a fresh worktree at 41b5744, `pnpm install` took 2.7 s and `cargo build` / `cargo clippy` / `cargo test --no-run` took 8 s / 2.6 s / 7.5 s, compiling only `skriv`; a full `make check` took 25 s. The remaining problem was e2e: Playwright pinned the dev server to port 1420 and reused any server already there, so a run in one worktree could silently test another checkout's code. The port now comes from the checkout path (15000–15999, `E2E_PORT` overrides it) and `reuseExistingServer` is off. CLAUDE.md's Git Workflow now says to work in a worktree per task, with the setup steps and the shared build dir's rules.
+- **URL**: https://github.com/bhendo/skriv/issues/145
+- **Notes**: Verified by running the suite from `main` (old config, port 1420) and from this worktree (port 15356) at the same time: 103/103 passed in both. With `E2E_PORT` set to a port another server already holds, the run fails with "http://localhost:15999 is already used" instead of reusing it. No automated test: what matters is how two processes interact, and a unit test could only repeat the config values. `make dev` still pins 1420 (Tauri's `devUrl`), so only one runs at a time; it fails loudly through `strictPort`. Deleting a worktree leaves its `skriv` artifacts and incremental dirs in the shared build dir until a `cargo clean` from one checkout.
+
 ### 2026-12-03 - #143: Load panzoom with mermaid, raise the chunk size warning limit
 
 - **Status**: Completed on branch `chore/143-lazy-panzoom-chunk-limit` (PR pending review)
