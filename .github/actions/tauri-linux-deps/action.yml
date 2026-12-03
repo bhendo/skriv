@@ -1,0 +1,40 @@
+name: Tauri Linux dependencies
+description: >-
+  Installs the webkit2gtk headers Tauri compiles against, from a cache of
+  apt's package lists and .debs. The runner's Ubuntu mirror sometimes drops to
+  ~50 kB/s, which held jobs up to 30 minutes (#151); a cache hit never
+  contacts it.
+
+runs:
+  using: composite
+  steps:
+    - name: Compute cache key
+      id: key
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/apt.sh" key'
+
+    - name: Restore apt cache
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.key.outputs.dir }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    - name: Download packages
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/apt.sh" download'
+
+    # Only main saves, like rust-cache in ci.yml: PR-scoped caches are
+    # invisible to other PRs.
+    - name: Save apt cache
+      if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.key.outputs.dir }}
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Install packages
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/apt.sh" install'
