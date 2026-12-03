@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-03 - #149: Comment why .mise.toml installs pnpm
+
+- **Status**: Completed on branch `chore/149-mise-pnpm-comment` (PR pending review)
+- **Description**: `.mise.toml` installs `pnpm = "latest"` while `package.json` pins `"packageManager": "pnpm@10.32.1"`, which looks redundant. A comment now says why both stay: mise is what puts `pnpm` on PATH, since Node 25+ no longer ships corepack, and the installed pnpm switches itself to the `packageManager` version, which CI's `pnpm/action-setup` also reads. Bump pnpm in `package.json`, not in `.mise.toml`.
+- **URL**: https://github.com/bhendo/skriv/issues/149
+- **Notes**: Checked on Node 26.14.0 from mise: its bin directory holds only `node`, `npm`, and `npx`. With mise's pnpm 12.26.0 on PATH, `pnpm --version` in the repo prints 10.32.1. Pinning mise to 10.32.1 would skip that hand-off but leave two places to bump. No test: a comment.
+
 ### 2026-12-03 - #147: Reinstall stale JS deps before any pnpm command
 
 - **Status**: Completed on branch `chore/147-make-deps` (PR pending review)
