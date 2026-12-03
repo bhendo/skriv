@@ -16,6 +16,7 @@ import {
   createPanZoomWithTransform,
 } from "./overlay";
 import type { OverlayHandle, Transform } from "./overlay";
+import { guardDiagramLinks, isModClickOnLink } from "./links";
 
 export interface MermaidSurface {
   /** Root element (.mermaid-block) — append to the host editor. */
@@ -124,7 +125,7 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
       { x: offsetX, y: offsetY, scale },
       {
         onClick: (e: Event) => {
-          if (overlayHandle) return;
+          if (overlayHandle || isModClickOnLink(e)) return;
           if (e.target instanceof globalThis.Node && inlineToolbar.contains(e.target)) return;
           opts.onActivate();
         },
@@ -216,6 +217,8 @@ export function createMermaidSurface(opts: MermaidSurfaceOptions): MermaidSurfac
       },
     });
   });
+
+  guardDiagramLinks(svgContainer);
 
   // Empty/error states have no panzoom; handle click directly.
   svgContainer.addEventListener("click", () => {
