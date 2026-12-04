@@ -12,6 +12,9 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // CodeMirror preventDefaults every key it runs; leave those to it (⌘B
+      // bolds, #155). That also silences the menu's key equivalent (menu.rs).
+      if (e.defaultPrevented) return;
       const id = matchShortcut(e);
       if (id) {
         e.preventDefault();

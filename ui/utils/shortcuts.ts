@@ -8,8 +8,8 @@ import { isMacPlatform } from "./platform";
  * render via `displayChord`, and a parity test diffs `id`/`label`/`chord`
  * against the accelerator strings in src-tauri/src/menu.rs.
  *
- * Every binding implicitly requires the primary modifier (matched as
- * metaKey || ctrlKey).
+ * Every binding implicitly requires the primary modifier, and only it (see
+ * hasOnlyPrimaryModifier).
  */
 
 export interface KeyBinding {
@@ -182,14 +182,25 @@ export function parseChord(chord: string): KeyBinding {
   };
 }
 
-/** A shortcut's keydown matchers: its chord, plus its non-mac chord where one exists. */
-export function shortcutBindings(shortcut: Shortcut): readonly KeyBinding[] {
+/**
+ * A shortcut's chords and where each binds: `chord` everywhere, `nonMacChord`
+ * off mac only. The keydown matchers and the editor's reserved keys
+ * (editorKeymap.ts) both read this, so they agree on which chords exist.
+ */
+export function shortcutChords(
+  shortcut: Shortcut
+): ReadonlyArray<{ chord: string; nonMac: boolean }> {
   if (shortcut.chord === undefined) return [];
-  const bindings = [parseChord(shortcut.chord)];
-  if (shortcut.nonMacChord) {
-    bindings.push({ ...parseChord(shortcut.nonMacChord), mac: false });
-  }
-  return bindings;
+  const chords = [{ chord: shortcut.chord, nonMac: false }];
+  if (shortcut.nonMacChord) chords.push({ chord: shortcut.nonMacChord, nonMac: true });
+  return chords;
+}
+
+/** A shortcut's keydown matchers, one per chord. */
+export function shortcutBindings(shortcut: Shortcut): readonly KeyBinding[] {
+  return shortcutChords(shortcut).map(({ chord, nonMac }) =>
+    nonMac ? { ...parseChord(chord), mac: false } : parseChord(chord)
+  );
 }
 
 const ALL_BINDINGS: ReadonlyArray<{ id: ShortcutId; binding: KeyBinding }> = SHORTCUTS.flatMap(
@@ -202,9 +213,20 @@ function matchesBinding(e: KeyboardEvent, key: string, b: KeyBinding): boolean {
   return b.code !== undefined ? e.code === b.code : key === b.key;
 }
 
+/**
+ * Whether the event holds the platform's primary modifier and not the other
+ * one. On mac, Ctrl+letter is text navigation (Ctrl+N is next line, Ctrl+F
+ * forward a character; CodeMirror binds them) and Ctrl+Cmd chords belong to
+ * the system and the Window menu (⌃⌘F, Enter Full Screen), so neither may
+ * run an app shortcut (#155).
+ */
+function hasOnlyPrimaryModifier(e: KeyboardEvent): boolean {
+  return isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+}
+
 /** The shortcut a keydown event invokes, or null (including when the primary modifier is absent). */
 export function matchShortcut(e: KeyboardEvent): ShortcutId | null {
-  if (!(e.metaKey || e.ctrlKey)) return null;
+  if (!hasOnlyPrimaryModifier(e)) return null;
   const key = e.key.toLowerCase();
   for (const { id, binding } of ALL_BINDINGS) {
     if (matchesBinding(e, key, binding)) return id;

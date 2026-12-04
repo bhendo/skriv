@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-04 - #155: Keep the app's shortcuts off keys the editor or macOS uses
+
+- **Status**: Completed on branch `bug/155-shortcut-conflicts` (PR pending review)
+- **Description**: Found while reviewing the shortcut set for the two-panel layout (#156); see bugs.md. `useKeyboardShortcuts` skips keydowns already `preventDefault`ed, so a key CodeMirror ran (⌘B, bold) no longer runs a registry shortcut too. `matchShortcut` requires exactly the platform's primary modifier, which frees Ctrl+letter navigation and ⌃⌘F on mac. `ui/utils/editorKeymap.ts` gained `canonicalKey`, `claimedKeys` and `registryKeys`, and filters through `withoutRegistryChords`; `registryKeys` and the keydown matchers read one chord list, `shortcutChords` (`shortcuts.ts`); `appDefaultKeymap` now also drops toggleTabFocusMode's Ctrl-m off mac (keeping its mac key). New `shortcutOverlap.test.ts` reads every keymap from both editors' states (`livePreviewExtensions` and `sourceExtensions` are now exported for it) and checks them against the registry on mac, win and linux.
+- **URL**: https://github.com/bhendo/skriv/issues/155
+- **Notes**: ⌘B now toggles the sidebar only when the editor doesn't have focus, the one entry in the overlap test's `ALLOWED` list; #156 gives Files ⌃⌘S, and the test then fails until the allowance is deleted. Ctrl as a mac modifier in `parseChord` is left to #156, where the first ⌃⌘ chord lands. The issue's mac Ctrl and ⌃⌘F cases are covered by unit tests; whether ⌃⌘F now reaches Enter Full Screen depends on the native menu, which e2e can't reach, so it is unchecked in the app. The sidebar e2e "mod+B toggles" test now blurs the editor first (the editor takes focus on load); the new "mod+B in the editor bolds" e2e test fails without the `defaultPrevented` check, and the overlap test fails with CodeMirror's unfiltered defaults (Mod-/ on every platform, Ctrl-m off mac). The simplify review's altitude pass found the registry encoded twice, once as keydown matchers (`parseChord`, `hasOnlyPrimaryModifier`) and once as canonical keys for the overlap test; one canonical table for both would make ⌃⌘S free, so that change is noted on #156 rather than made here. Playwright 1.65's Chromium wasn't installed locally; `pnpm exec playwright install chromium` (as CI runs) fixed that.
+
 ### 2026-12-04 - #153: Merge PRs with merge commits; protect main with a ruleset
 
 - **Status**: Completed on branch `docs/153-merge-commits` (PR pending review)

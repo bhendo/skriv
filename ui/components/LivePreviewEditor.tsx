@@ -30,7 +30,7 @@ import { sharedEditorExtensions, sharedEditorKeymap } from "../utils/editorSetup
 import { livePreviewMarkdown } from "../markdown/language";
 import type { EditorProps } from "../types/editor";
 
-function livePreviewExtensions(): Extension {
+export function livePreviewExtensions(): Extension {
   return [
     // ProseMark live-preview core: prosemarkBasicSetup() from
     // @prosemark/core 0.0.9, minus searchKeymap (Cmd+F belongs to

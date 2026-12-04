@@ -95,7 +95,7 @@ test.describe("Sidebar", () => {
     await expect(editor).not.toContainText("edited");
   });
 
-  test("mod+B toggles sidebar visibility", async ({ page, loadApp }) => {
+  test("mod+B toggles sidebar visibility outside the editor", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
@@ -104,11 +104,33 @@ test.describe("Sidebar", () => {
 
     const sidebar = page.locator(".sidebar");
     await expect(sidebar).toBeVisible();
+    // The editor takes focus on load, and there mod+B is bold (next test)
+    await page.locator(".live-preview-editor .cm-content").blur();
 
     await page.keyboard.press(`${MOD}+b`);
     await expect(sidebar).toHaveCount(0);
 
     await page.keyboard.press(`${MOD}+b`);
+    await expect(sidebar).toBeVisible();
+  });
+
+  test("mod+B in the editor bolds without toggling the sidebar (#155)", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({
+      openedFile: "/notes/current.md",
+      fileContent: "hello\n",
+      folderFiles: FOLDER_FILES,
+    });
+
+    const sidebar = page.locator(".sidebar");
+    const editor = page.locator(".live-preview-editor .cm-content");
+    await editor.click();
+    await page.keyboard.press(`${MOD}+a`);
+    await page.keyboard.press(`${MOD}+b`);
+
+    await expect(editor).toContainText("**hello**");
     await expect(sidebar).toBeVisible();
   });
 

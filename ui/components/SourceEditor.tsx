@@ -16,7 +16,7 @@ import { sharedEditorExtensions, sharedEditorKeymap } from "../utils/editorSetup
 import { sourceMarkdown } from "../markdown/language";
 import type { EditorProps } from "../types/editor";
 
-function sourceExtensions(): Extension {
+export function sourceExtensions(): Extension {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
