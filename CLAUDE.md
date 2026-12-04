@@ -60,6 +60,8 @@ make format-tauri      # cargo fmt
 ## Git Workflow
 
 - Standard delivery loop, even for small fixes: file a GitHub issue (`gh issue create`), branch from `main` in a worktree, implement with regression tests, run `make check`, polish the branch, open a PR that references the issue, and wait for review — never commit directly to `main`
+- PRs merge with a merge commit, the only method the repo allows (ADR-008); the PR title becomes its subject and the PR body its message. The `Protect main` ruleset rejects every direct push to `main`, with no bypass, so all changes, project-notes logs included, go through a PR
+- Keep a branch current by rebasing onto `origin/main` and pushing with `--force-with-lease`; never merge `main` into a branch. `git log --first-parent main` reads one commit per PR, and merged branches stay ancestors of `main`, so `git branch -d` and worktree removal see them as merged
 - Branch naming: `<type>/<issue-number>-<short-description>` where type is `feature`, `bug`, `chore`, `refactor`, `docs`, etc. (e.g., `feature/42-add-dark-mode`, `bug/15-fix-save-crash`)
 - One worktree per task: `claude -w <name>` (or EnterWorktree) checks out `origin/main` in `.claude/worktrees/<name>` on a `worktree-<name>` branch. Rename it to the convention (`git branch -m`); the first `pnpm` command installs `node_modules` (#147). Cargo dependencies come prebuilt from the shared build dir (ADR-006), so the first build compiles only `skriv`
 - Worktrees share one Cargo build dir: never run `make clean` or `cargo clean` (they wipe it for every checkout), and concurrent Cargo builds wait on its lock. Only one `make dev` can run at a time (Tauri pins port 1420); e2e runs pick a port per checkout and can run in parallel (#145)

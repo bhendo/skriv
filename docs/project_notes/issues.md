@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-04 - #153: Merge PRs with merge commits; protect main with a ruleset
+
+- **Status**: Completed on branch `docs/153-merge-commits` (PR pending review)
+- **Description**: GitHub's "Rebase and merge" gave every merged commit a new SHA, so worktree removal and `git branch -d` warned that merged branches were unmerged. The repo now allows only merge commits (PR title as subject, PR body as message) and deletes head branches on merge. Ruleset `Protect main` (id 28747222, no bypass actors) requires a PR merged with a merge commit and blocks force pushes and deletion. ADR-008 records the decision; CLAUDE.md's Git Workflow says to rebase branches, never merge `main` into them.
+- **URL**: https://github.com/bhendo/skriv/issues/153
+- **Notes**: Settings and ruleset were applied through `gh api` and read back. Creating the ruleset added an undocumented `require_extra_approval_for_unattributed_changes: true` to the pull-request rule; it is set to `false` so a solo maintainer is never asked for an approval they can't give. This PR is the first merge under the new rules. To find which pre-change branches were rebase-merged, use `git cherry origin/main <branch>`: a branch whose commits all print `-` is already on `main`. That check cleared 32 local branches; 6 more were ancestors of `main`.
+
 ### 2026-12-04 - #151: Cache Tauri's Linux packages in CI, add job timeouts
 
 - **Status**: Completed on branch `chore/151-ci-apt-cache` (PR pending review)
