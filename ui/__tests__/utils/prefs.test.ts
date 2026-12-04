@@ -41,8 +41,8 @@ describe("the app's prefs", () => {
     expect(autoSavePref.load()).toBe(true);
   });
 
-  it("start with Files open and the outline closed (#156)", () => {
-    expect(filesOpenPref.load()).toBe(true);
-    expect(outlineOpenPref.load()).toBe(false);
+  it("start with Files closed and the outline open (#162)", () => {
+    expect(filesOpenPref.load()).toBe(false);
+    expect(outlineOpenPref.load()).toBe(true);
   });
 });

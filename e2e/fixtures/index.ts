@@ -45,16 +45,16 @@ export async function box(locator: Locator) {
   return b;
 }
 
-/** Open the outline with its top-right button (#156). */
-export async function openOutline(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Toggle Outline" }).click();
-  await expect(page.locator(".outline")).toBeVisible();
+/** Open Files, closed in a first window, with its top-left button (#156). */
+export async function openFiles(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Toggle Files" }).click();
+  await expect(page.locator(".sidebar")).toBeVisible();
 }
 
-/** Close Files with its top-left button (#156). */
-export async function closeFiles(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Toggle Files" }).click();
-  await expect(page.locator(".sidebar")).toHaveCount(0);
+/** Close the outline, open in a first window, with its top-right button (#156). */
+export async function closeOutline(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Toggle Outline" }).click();
+  await expect(page.locator(".outline")).toHaveCount(0);
 }
 
 /** Wait for the app to show its editor, after a load or reload. */
