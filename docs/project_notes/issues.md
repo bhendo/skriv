@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-04 - #162: Open a first window with the outline and without Files
+
+- **Status**: Completed on branch `feature/162-panel-defaults` (PR pending review)
+- **Description**: A first window, with nothing stored, now opens with the outline and without Files; #156 had kept Files open and the outline closed. Each window still opens the way the last toggle left the two surfaces, so only the fallbacks in `ui/utils/prefs.ts` changed (`filesOpenPref` false, `outlineOpenPref` true). The e2e helpers follow the defaults: `openFiles` and `closeOutline` replace `closeFiles` and `openOutline`. The layout specs measure the outline in a window that opens with it, and the side-padding spec opens Files to bring the editor area under 640 px.
+- **URL**: https://github.com/bhendo/skriv/issues/162
+- **Notes**: Brian asked for these defaults after trying #156 in the app. The commit was first pushed to the #156 branch after PR #161 had merged from its earlier head, so it reached `main` through this issue instead.
+
 ### 2026-12-04 - #156: Two-panel layout: Files on the left, outline in the right margin
 
 - **Status**: Completed on branch `feature/156-two-panel-layout` (PR pending review)

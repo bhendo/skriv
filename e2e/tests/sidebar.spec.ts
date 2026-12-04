@@ -1,4 +1,4 @@
-import { test, expect, FILES_KEY, MOD, closeFiles, reloadApp } from "../fixtures";
+import { test, expect, FILES_KEY, MOD, openFiles, reloadApp } from "../fixtures";
 
 const FOLDER_FILES = [
   { name: "alpha.md", path: "/notes/alpha.md" },
@@ -12,6 +12,7 @@ test.describe("Sidebar", () => {
       fileContent: "# Current\n",
       folderFiles: FOLDER_FILES,
     });
+    await openFiles(page);
 
     const sidebar = page.locator(".sidebar");
     await expect(sidebar.getByRole("button", { name: "alpha.md" })).toBeVisible();
@@ -23,6 +24,7 @@ test.describe("Sidebar", () => {
       recentFiles: ["/elsewhere/history.md"],
       folderFiles: FOLDER_FILES,
     });
+    await openFiles(page);
 
     const sidebar = page.locator(".sidebar");
     await expect(sidebar.getByRole("button", { name: "history.md" })).toBeVisible();
@@ -39,6 +41,7 @@ test.describe("Sidebar", () => {
       },
       folderFiles: FOLDER_FILES,
     });
+    await openFiles(page);
 
     const editor = page.locator(".live-preview-editor .cm-content");
     await expect(editor).toContainText("Current");
@@ -58,6 +61,7 @@ test.describe("Sidebar", () => {
       folderFiles: FOLDER_FILES,
       messageResponse: "Cancel",
     });
+    await openFiles(page);
 
     const editor = page.locator(".live-preview-editor .cm-content");
     await editor.click();
@@ -82,6 +86,7 @@ test.describe("Sidebar", () => {
       folderFiles: FOLDER_FILES,
       messageResponse: "Don't Save",
     });
+    await openFiles(page);
 
     const editor = page.locator(".live-preview-editor .cm-content");
     await editor.click();
@@ -103,14 +108,14 @@ test.describe("Sidebar", () => {
     });
 
     const sidebar = page.locator(".sidebar");
-    await expect(sidebar).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
     await page.locator(".live-preview-editor .cm-content").click();
 
     await page.keyboard.press(FILES_KEY);
-    await expect(sidebar).toHaveCount(0);
+    await expect(sidebar).toBeVisible();
 
     await page.keyboard.press(FILES_KEY);
-    await expect(sidebar).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
   });
 
   test("mod+B bolds in the editor and leaves Files alone everywhere (#155, #156)", async ({
@@ -130,19 +135,19 @@ test.describe("Sidebar", () => {
     await page.keyboard.press(`${MOD}+b`);
 
     await expect(editor).toContainText("**hello**");
-    await expect(sidebar).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
 
     await editor.blur();
     await page.keyboard.press(`${MOD}+b`);
-    await expect(sidebar).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
   });
 
   test("a new window opens Files as the last one left it", async ({ page, loadApp }) => {
     await loadApp({ openedFile: "/notes/current.md", fileContent: "# Current\n" });
-    await closeFiles(page);
+    await openFiles(page);
 
     await reloadApp(page);
-    await expect(page.locator(".sidebar")).toHaveCount(0);
+    await expect(page.locator(".sidebar")).toBeVisible();
   });
 
   test("on-screen button toggles Files", async ({ page, loadApp }) => {
@@ -154,14 +159,14 @@ test.describe("Sidebar", () => {
 
     const sidebar = page.locator(".sidebar");
     const toggle = page.getByRole("button", { name: "Toggle Files" });
-    await expect(sidebar).toBeVisible();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-
-    await toggle.click();
     await expect(sidebar).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
 
     await toggle.click();
     await expect(sidebar).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    await toggle.click();
+    await expect(sidebar).toHaveCount(0);
   });
 });

@@ -37,7 +37,8 @@ export const autoSavePref = boolPref("skriv:auto-save", true);
 
 /**
  * Whether the Files panel and the outline are open (#156). Each window keeps
- * its own state; a new one starts the way the last toggle left them.
+ * its own state; a new one starts the way the last toggle left them, and the
+ * first opens with the outline and without Files.
  */
-export const filesOpenPref = boolPref("skriv:files-open", true);
-export const outlineOpenPref = boolPref("skriv:outline-open", false);
+export const filesOpenPref = boolPref("skriv:files-open", false);
+export const outlineOpenPref = boolPref("skriv:outline-open", true);
