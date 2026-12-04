@@ -43,6 +43,19 @@ describe("ShortcutCheatsheet", () => {
     expect(labels).toHaveLength(chorded.length + FORMATTING_SHORTCUTS.length);
   });
 
+  it("leaves out a group with no keys to list", () => {
+    stubPlatform(MAC_UA);
+    const { container } = render(<ShortcutCheatsheet onClose={vi.fn()} />);
+
+    const sections = [...container.querySelectorAll(".cheatsheet-section")];
+    const headings = sections.map((s) => s.querySelector("h3")?.textContent);
+    // Help's only entry, Keyboard Shortcuts, is menu-only (#157)
+    expect(headings).not.toContain("Help");
+    for (const section of sections) {
+      expect(section.querySelectorAll(".cheatsheet-row").length).toBeGreaterThan(0);
+    }
+  });
+
   it("closes on Escape", async () => {
     const onClose = vi.fn();
     render(<ShortcutCheatsheet onClose={onClose} />);
