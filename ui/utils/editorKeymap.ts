@@ -74,7 +74,7 @@ const RESERVED: Record<KeyPlatform, Set<string>> = {
  * that only a binding's shift command takes isn't filtered:
  * shortcutOverlap.test.ts catches that case instead.
  */
-function withoutRegistryChords(keymap: readonly KeyBinding[]): KeyBinding[] {
+export function withoutRegistryChords(keymap: readonly KeyBinding[]): KeyBinding[] {
   return keymap.flatMap((b) => {
     const keep = (p: KeyPlatform) => {
       const key = platformKey(b, p);
@@ -88,10 +88,9 @@ function withoutRegistryChords(keymap: readonly KeyBinding[]): KeyBinding[] {
 
 /**
  * CodeMirror's default keymap minus its keys on registry chords, which are
- * app-global: toggleComment (Mod-/) would otherwise claim the
- * shortcut-cheatsheet chord inside the editor, and toggleTabFocusMode
- * (Ctrl-m off mac) the source-mode chord; the editor would run them instead
- * of the app (useKeyboardShortcuts skips keys the editor ran). Derived from
+ * app-global: toggleComment (Mod-/) would otherwise claim the source-mode
+ * chord inside the editor, and the editor would run it instead of the app
+ * (useKeyboardShortcuts skips keys the editor ran). Derived from
  * the registry, so a future shortcut that collides with a CodeMirror default
  * frees its chord automatically. (searchKeymap chords are app-global too;
  * both editors leave that keymap out entirely.)

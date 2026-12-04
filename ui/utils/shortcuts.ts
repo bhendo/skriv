@@ -33,8 +33,8 @@ interface ShortcutDef {
   label: string;
   /**
    * Tauri accelerator syntax; for menu shortcuts, menu.rs must use this exact
-   * string (parity-tested). Absent for menu-only entries (checkbox items):
-   * no keyboard binding, and the cheatsheet skips them.
+   * string (parity-tested). Absent for menu-only entries: no keyboard
+   * binding, no accelerator in menu.rs, and the cheatsheet skips them.
    */
   chord?: string;
   /** Extra non-mac chord where the convention differs (Ctrl+H for replace): both the displayed and the bound chord there. */
@@ -120,10 +120,14 @@ const REGISTRY = [
     chord: "CmdOrCtrl+Shift+G",
   },
   {
+    // ⌘/ is Typora's key for its source code mode. Not ⌘M: that is Window ▸
+    // Minimize in every Mac app, and the webview claimed it before the menu
+    // (#157).
     id: "toggle-source-mode",
     group: "View",
     label: "Toggle Source Mode",
-    chord: "CmdOrCtrl+M",
+    chord: "CmdOrCtrl+/",
+    menu: "event",
   },
   {
     id: "toggle-sidebar",
@@ -140,10 +144,11 @@ const REGISTRY = [
     menu: "event",
   },
   {
+    // Menu-only (#157): its old key went to source mode. Help ▸ Keyboard
+    // Shortcuts opens it, and ⌘? (the Help menu search) finds it by name.
     id: "keyboard-shortcuts",
     group: "Help",
     label: "Keyboard Shortcuts",
-    chord: "CmdOrCtrl+/",
     menu: "event",
   },
 ] as const satisfies readonly ShortcutDef[];

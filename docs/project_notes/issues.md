@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-04 - #157: Move source mode to ⌘/ and give ⌘M back to Minimize
+
+- **Status**: Completed on branch `bug/157-source-mode-cmd-slash` (PR pending review)
+- **Description**: Window ▸ Minimize showed ⌘M, but the webview claimed the key for source mode first. Source mode moves to `CmdOrCtrl+/` (Typora's key) and gains a View ▸ Toggle Source Mode item (`menu-toggle-source-mode`). Help ▸ Keyboard Shortcuts loses its key: it becomes a menu-only registry entry, built in menu.rs as a plain `MenuItemBuilder` item without `accel()`, and its handler now opens the cheatsheet rather than toggling it. The menu.rs parity test reads plain unaccelerated items as well as checkboxes (`KEYLESS_ITEM`), and a registry invariant requires every chordless entry to have a menu item. A new parity check reads the predefined items menu.rs builds (`.minimize()`, `.hide()`, `.fullscreen()`, …) and fails if a registry chord takes one's mac key (from muda's `PredefinedMenuItemType::accelerator`) or ⌘? (Help search); with source mode back on ⌘M it fails on `Mod-m`. Off mac, Ctrl-m is no longer an app chord, so `appDefaultKeymap` keeps CodeMirror's toggleTabFocusMode there again; it still drops toggleComment's Mod-/.
+- **URL**: https://github.com/bhendo/skriv/issues/157
+- **Notes**: The label stays "Toggle Source Mode", like Toggle Sidebar and Toggle Outline, not the issue's "Source Mode": the item is a plain action that toggles, and a checkbox would need each window's mode pushed into the app-wide menu on every focus change. Hook tests check that ⌘M and ⌘H go unclaimed (no handler runs, the event isn't `defaultPrevented`), and no installed CodeMirror or ProseMark keymap binds Cmd-m on mac. `withoutRegistryChords` is exported for a test of its per-platform branch, which toggleTabFocusMode used to exercise. Whether ⌘M now reaches Minimize depends on the native menu, which e2e can't reach, so that is unchecked in the app. In e2e, every `Mod+m` press became `Mod+/` (source-mode, auto-save, outline, search and scroll-region specs); the cheatsheet spec opens the sheet through the menu event. Its "Mod+/ in the editor doesn't comment" test was dropped: the #65 round-trip test presses Mod+/ inside each editor and would fail if toggleComment claimed it. The simplify review also dropped an e2e test of the View menu event (`useMenuEvents.test.ts` covers dispatch for every menu event); a `SOURCE_MODE_KEY` e2e constant was skipped.
+
 ### 2026-12-04 - #155: Keep the app's shortcuts off keys the editor or macOS uses
 
 - **Status**: Completed on branch `bug/155-shortcut-conflicts` (PR pending review)

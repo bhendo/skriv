@@ -35,7 +35,8 @@ function pushAutoSaveMenuState() {
 
 function App() {
   // The live CodeMirror view, filled in by the mounted editor. Read it per
-  // action through getView: Cmd+M destroys one view and builds the other.
+  // action through getView: toggling source mode destroys one view and
+  // builds the other.
   const viewRef = useRef<EditorView | null>(null);
   const getView = useCallback(() => viewRef.current, []);
   const {
@@ -243,8 +244,8 @@ function App() {
       storeAutoSavePref(!loadAutoSavePref());
       pushAutoSaveMenuState();
     },
-    // Toggle, so the chord that opens the cheatsheet also dismisses it.
-    "keyboard-shortcuts": () => setShowCheatsheet((prev) => !prev),
+    // Menu-only, so it opens; Escape, the close button or the backdrop close.
+    "keyboard-shortcuts": () => setShowCheatsheet(true),
   };
 
   useKeyboardShortcuts(shortcutHandlers);
@@ -311,7 +312,7 @@ function App() {
           )}
           {/* overflow hidden: .cm-scroller is the only intended scroll container */}
           <div style={{ height: "100%", overflow: "hidden" }}>
-            {/* A different component type remounts: Cmd+M builds a new view. */}
+            {/* A different component type remounts: toggling source mode builds a new view. */}
             <Editor
               viewRef={viewRef}
               defaultValue={handoff?.markdown ?? content}

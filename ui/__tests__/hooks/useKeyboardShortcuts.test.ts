@@ -5,15 +5,15 @@ import { type ShortcutId } from "../../utils/shortcuts";
 import { MAC_UA, WINDOWS_UA, makeShortcutHandlers, stubPlatform } from "../mocks/shortcuts";
 
 /** Fire a keydown from the page, as a key typed into it would bubble up to window. */
-function fireKey(key: string, opts: Partial<KeyboardEventInit> = {}): void {
-  document.body.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key,
-      bubbles: true,
-      cancelable: true,
-      ...opts,
-    })
-  );
+function fireKey(key: string, opts: Partial<KeyboardEventInit> = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...opts,
+  });
+  document.body.dispatchEvent(event);
+  return event;
 }
 
 /** Fire a keydown that a handler below window claims on the way up, as CodeMirror does for a key it ran. */
@@ -61,14 +61,13 @@ describe("useKeyboardShortcuts", () => {
     ["Cmd+O", "o", META, "open"],
     ["Cmd+N", "n", META, "new-window"],
     ["Cmd+Q", "q", META, "quit"],
-    ["Cmd+M", "m", META, "toggle-source-mode"],
     ["Cmd+F", "f", META, "find"],
     // Alt turns the key into "ƒ" on mac hardware; the binding matches on code
     ["Cmd+Alt+F", "ƒ", { ...META, altKey: true, code: "KeyF" }, "replace"],
     ["Cmd+G", "g", META, "find-next"],
     ["Cmd+Shift+G", "G", META_SHIFT, "find-prev"],
     ["Cmd+B", "b", META, "toggle-sidebar"],
-    ["Cmd+/", "/", META, "keyboard-shortcuts"],
+    ["Cmd+/", "/", META, "toggle-source-mode"],
     ["Cmd+Shift+L", "l", META_SHIFT, "toggle-outline"],
     ["Cmd+Shift+L with an uppercase key", "L", META_SHIFT, "toggle-outline"],
   ])("%s fires %s", (_chord, key, init, fires) => {
@@ -90,12 +89,18 @@ describe("useKeyboardShortcuts", () => {
     expectOnly(handlers, null);
   });
 
-  it("Cmd+H is left to macOS Hide", () => {
+  // Unclaimed, WKWebView hands the key on to the menu item. shortcuts.test.ts
+  // checks the registry against every predefined item's key.
+  it.each([
+    ["Cmd+H", "h", "Hide"],
+    ["Cmd+M", "m", "Window ▸ Minimize"],
+  ])("%s is left to macOS %s", (_chord, key) => {
     const handlers = renderShortcuts();
 
-    fireKey("h", META);
+    const event = fireKey(key, META);
 
     expectOnly(handlers, null);
+    expect(event.defaultPrevented).toBe(false);
   });
 
   // macOS text editing moves the cursor with Ctrl+letter, and CodeMirror binds
@@ -131,6 +136,7 @@ describe("useKeyboardShortcuts off mac", () => {
 
   it.each<[chord: string, key: string, init: Partial<KeyboardEventInit>, fires: ShortcutId]>([
     ["Ctrl+S", "s", CTRL, "save"],
+    ["Ctrl+/", "/", CTRL, "toggle-source-mode"],
     ["Ctrl+Shift+L", "L", { ...CTRL, shiftKey: true }, "toggle-outline"],
     // The non-mac chord where the convention differs
     ["Ctrl+H", "h", CTRL, "replace"],

@@ -31,7 +31,7 @@ function rowsForGroup(group: ShortcutGroup | "Formatting"): Row[] {
       chords: f.keys.map(displayEditorChord),
     }));
   }
-  // Chordless entries are menu-only toggles — nothing to list on a keyboard
+  // Chordless entries are menu-only: nothing to list on a keyboard
   // cheatsheet.
   return SHORTCUTS.filter((s) => s.group === group && s.chord !== undefined).map((s) => ({
     // Menu labels carry the dialog ellipsis ("Open…"); a reference list doesn't.

@@ -15,7 +15,7 @@ function renderedRows(container: HTMLElement) {
 }
 
 describe("ShortcutCheatsheet", () => {
-  // Chordless registry entries are menu-only toggles with no key to list.
+  // Chordless registry entries are menu-only, with no key to list.
   const chorded = SHORTCUTS.filter((s) => s.chord !== undefined);
 
   it("lists every chorded registry shortcut with its display chord", () => {

@@ -147,7 +147,7 @@ test.describe("Document search (Cmd+F)", () => {
     });
 
     // Switch to source mode
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({
       timeout: 5_000,
     });
@@ -297,7 +297,7 @@ test.describe("Document search (Cmd+F)", () => {
     });
 
     // Switch to source mode
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({
       timeout: 5_000,
     });
