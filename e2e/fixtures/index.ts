@@ -11,8 +11,13 @@ export type { TauriMockConfig };
 
 export const MOD = process.platform === "darwin" ? "Meta" : "Control";
 
-/** Toggle Files (#156): macOS's Show Sidebar key there, VS Code's Explorer key elsewhere. */
-export const FILES_KEY = process.platform === "darwin" ? "Control+Meta+s" : "Control+Shift+e";
+/**
+ * Toggle Files (#156): macOS's Show Sidebar key there, VS Code's Explorer key
+ * elsewhere. The uppercase E matters: "Shift+e" sends key "e" with Shift
+ * held, which no keyboard does, and CodeMirror matches a character key
+ * without its Shift, so the editor ran Ctrl-e (inline code) on Linux.
+ */
+export const FILES_KEY = process.platform === "darwin" ? "Control+Meta+s" : "Control+Shift+E";
 
 /** Markdown doc of `sections` numbered sections, each tall enough to scroll. */
 export function longDoc(sections: number): string {
