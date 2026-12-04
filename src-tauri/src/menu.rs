@@ -21,11 +21,12 @@ pub fn sync_auto_save_menu(
 
 /// Attach an accelerator only on macOS. There, WKWebView sees the keydown
 /// first and useKeyboardShortcuts' preventDefault suppresses the menu key
-/// equivalent (verified: Cmd+M toggles source mode, not Minimize), so the
-/// accelerator serves as the menu hint plus a fallback when the webview
-/// doesn't claim the key. On Windows/Linux accelerator interception order
-/// differs per backend, so menu items carry no accelerators there and the
-/// webview hook alone handles keys — no double-firing on any platform.
+/// equivalent (verified: while source mode sat on Cmd+M, Cmd+M toggled it
+/// instead of Window ▸ Minimize, #157), so the accelerator serves as the
+/// menu hint plus a fallback when the webview doesn't claim the key. On
+/// Windows/Linux accelerator interception order differs per backend, so menu
+/// items carry no accelerators there and the webview hook alone handles keys
+/// — no double-firing on any platform.
 #[cfg(target_os = "macos")]
 fn accel(item: MenuItemBuilder, keys: &str) -> MenuItemBuilder {
     item.accelerator(keys)
@@ -128,6 +129,11 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
         .item(&replace)
         .build()?;
 
+    let toggle_source_mode = accel(
+        MenuItemBuilder::with_id("toggle-source-mode", "Toggle Source Mode"),
+        "CmdOrCtrl+/",
+    )
+    .build(handle)?;
     let toggle_sidebar = accel(
         MenuItemBuilder::with_id("toggle-sidebar", "Toggle Sidebar"),
         "CmdOrCtrl+B",
@@ -139,6 +145,8 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     )
     .build(handle)?;
     let view_menu = SubmenuBuilder::new(handle, "View")
+        .item(&toggle_source_mode)
+        .separator()
         .item(&toggle_sidebar)
         .item(&toggle_outline)
         .build()?;
@@ -151,11 +159,8 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     window_menu.set_as_windows_menu_for_nsapp()?;
 
-    let keyboard_shortcuts = accel(
-        MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts"),
-        "CmdOrCtrl+/",
-    )
-    .build(handle)?;
+    let keyboard_shortcuts =
+        MenuItemBuilder::with_id("keyboard-shortcuts", "Keyboard Shortcuts").build(handle)?;
     let help_menu = SubmenuBuilder::new(handle, "Help")
         .item(&keyboard_shortcuts)
         .build()?;
@@ -187,6 +192,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
         // muda auto-toggles the checkbox on click; the frontend flips the
         // stored preference and pushes the authoritative state back.
         "toggle-auto-save" => emit_to_focused(app, "menu-toggle-auto-save"),
+        "toggle-source-mode" => emit_to_focused(app, "menu-toggle-source-mode"),
         "toggle-sidebar" => emit_to_focused(app, "menu-toggle-sidebar"),
         "toggle-outline" => emit_to_focused(app, "menu-toggle-outline"),
         "find" => emit_to_focused(app, "menu-find"),

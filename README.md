@@ -8,10 +8,10 @@ A Typora-style live-preview markdown editor for macOS, built with Tauri, React, 
 - **Mermaid diagrams** — rendered with pan/zoom, an inline toolbar, and a fullscreen overlay
 - **Tables, task lists, images** — GFM rendered in place; click a table to edit its source
 - **Syntax-highlighted code blocks** — powered by CodeMirror 6
-- **Raw source mode** — `Cmd+M` toggles a plain CodeMirror view with line numbers
+- **Raw source mode** — `Cmd+/` (View ▸ Toggle Source Mode) toggles a plain CodeMirror view with line numbers
 - **In-place file editing** — open a `.md` file, edit it, save back to disk
 - **File watching** — detects external changes and prompts to reload
-- **Keyboard shortcuts** — `Cmd+S` save, `Cmd+Shift+S` save as, `Cmd+O` open, `Cmd+F` search, `Cmd+B/I/E/K` formatting
+- **Keyboard shortcuts** — `Cmd+S` save, `Cmd+Shift+S` save as, `Cmd+O` open, `Cmd+F` search, `Cmd+B/I/E/K` formatting; Help ▸ Keyboard Shortcuts lists them all
 
 ## Prerequisites
 

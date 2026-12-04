@@ -22,7 +22,7 @@ afterEach(() => {
   views.splice(0).forEach((v) => v.destroy());
 });
 
-/** useSearch over a view that can be swapped out, as Cmd+M does. */
+/** useSearch over a view that can be swapped out, as a source-mode toggle does. */
 function renderSearch() {
   let view = newView();
   const hook = renderHook(() => useSearch({ getView: () => view }));

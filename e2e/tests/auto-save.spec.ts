@@ -64,7 +64,7 @@ test.describe("Auto-save", () => {
 
     const livePreview = page.locator(".live-preview-editor .cm-content");
     await livePreview.click();
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
 
     const sourceEditor = page.locator(".source-editor .cm-content");
     await expect(sourceEditor).toBeVisible();

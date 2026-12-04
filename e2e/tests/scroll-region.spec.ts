@@ -66,7 +66,7 @@ test.describe("Scroll region spans the pane (#90)", () => {
     loadApp,
   }) => {
     await loadApp({ openedFile: "/tmp/test.md", fileContent: longDoc(5) });
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({ timeout: 5_000 });
 
     const scrollerBox = await box(page.locator(".source-editor .cm-scroller"));

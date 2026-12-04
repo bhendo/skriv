@@ -7,6 +7,7 @@ import {
   canonicalKey,
   claimedKeys,
   registryKeys,
+  withoutRegistryChords,
 } from "../../utils/editorKeymap";
 
 const noop = () => false;
@@ -62,17 +63,32 @@ describe("claimedKeys", () => {
   });
 });
 
+describe("withoutRegistryChords", () => {
+  it("keeps a key on the platforms where it collides with no registry chord", () => {
+    // Ctrl+H is Find and Replace off mac only (nonMacChord)
+    const b: KeyBinding = { key: "Ctrl-h", run: noop };
+    expect(withoutRegistryChords([b])).toEqual([
+      { run: noop, key: undefined, mac: "Ctrl-h", win: undefined, linux: undefined },
+    ]);
+  });
+
+  it("drops a binding that collides on every platform", () => {
+    expect(withoutRegistryChords([{ key: "Mod-s", run: noop }])).toEqual([]);
+  });
+});
+
 describe("appDefaultKeymap", () => {
-  it("drops toggleComment's Mod-/, the shortcut-cheatsheet chord", () => {
+  it("drops toggleComment's Mod-/, the source-mode chord", () => {
     expect(defaultKeymap.some((b) => b.key === "Mod-/")).toBe(true);
     expect(appDefaultKeymap.some((b) => b.key === "Mod-/")).toBe(false);
   });
 
-  it("keeps toggleTabFocusMode on mac only, off the source-mode chord", () => {
+  it("keeps toggleTabFocusMode on every platform: Ctrl+M is no app chord since #157", () => {
     const tabFocus = appDefaultKeymap.find((b) => b.mac === "Shift-Alt-m");
     if (!tabFocus) throw new Error("toggleTabFocusMode binding missing");
     expect(claimedKeys(tabFocus, "mac")).toEqual(["Alt-Shift-m"]);
-    expect(claimedKeys(tabFocus, "win")).toEqual([]);
+    expect(claimedKeys(tabFocus, "win")).toEqual(["Ctrl-m"]);
+    expect(claimedKeys(tabFocus, "linux")).toEqual(["Ctrl-m"]);
   });
 
   it("keeps every other default binding", () => {

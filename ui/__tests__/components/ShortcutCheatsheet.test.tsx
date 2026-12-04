@@ -15,7 +15,7 @@ function renderedRows(container: HTMLElement) {
 }
 
 describe("ShortcutCheatsheet", () => {
-  // Chordless registry entries are menu-only toggles with no key to list.
+  // Chordless registry entries are menu-only, with no key to list.
   const chorded = SHORTCUTS.filter((s) => s.chord !== undefined);
 
   it("lists every chorded registry shortcut with its display chord", () => {
@@ -41,6 +41,19 @@ describe("ShortcutCheatsheet", () => {
     }
     // Chorded registry rows + formatting rows account for the whole sheet.
     expect(labels).toHaveLength(chorded.length + FORMATTING_SHORTCUTS.length);
+  });
+
+  it("leaves out a group with no keys to list", () => {
+    stubPlatform(MAC_UA);
+    const { container } = render(<ShortcutCheatsheet onClose={vi.fn()} />);
+
+    const sections = [...container.querySelectorAll(".cheatsheet-section")];
+    const headings = sections.map((s) => s.querySelector("h3")?.textContent);
+    // Help's only entry, Keyboard Shortcuts, is menu-only (#157)
+    expect(headings).not.toContain("Help");
+    for (const section of sections) {
+      expect(section.querySelectorAll(".cheatsheet-row").length).toBeGreaterThan(0);
+    }
   });
 
   it("closes on Escape", async () => {

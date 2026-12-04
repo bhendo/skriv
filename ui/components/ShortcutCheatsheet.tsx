@@ -31,7 +31,7 @@ function rowsForGroup(group: ShortcutGroup | "Formatting"): Row[] {
       chords: f.keys.map(displayEditorChord),
     }));
   }
-  // Chordless entries are menu-only toggles — nothing to list on a keyboard
+  // Chordless entries are menu-only: nothing to list on a keyboard
   // cheatsheet.
   return SHORTCUTS.filter((s) => s.group === group && s.chord !== undefined).map((s) => ({
     // Menu labels carry the dialog ellipsis ("Open…"); a reference list doesn't.
@@ -49,9 +49,13 @@ export function ShortcutCheatsheet({ onClose }: ShortcutCheatsheetProps) {
     panelRef.current?.focus();
   }, []);
 
-  // Static per mount: the registry and platform never change at runtime.
+  // Static per mount: the registry and platform never change at runtime. A
+  // group whose entries are all menu-only (Help, #157) has no rows to show.
   const sections = useMemo(
-    () => GROUP_ORDER.map((group) => ({ group, rows: rowsForGroup(group) })),
+    () =>
+      GROUP_ORDER.map((group) => ({ group, rows: rowsForGroup(group) })).filter(
+        ({ rows }) => rows.length > 0
+      ),
     []
   );
 

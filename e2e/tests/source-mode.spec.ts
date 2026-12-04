@@ -2,8 +2,8 @@ import { test, expect, MOD, longDoc, headingLine } from "../fixtures";
 
 const CONTENT = "# Hello\n\nA paragraph with **bold** text.\n";
 
-test.describe("Source mode toggle (Cmd+M)", () => {
-  test("Cmd+M switches to source mode (raw CodeMirror)", async ({ page, loadApp }) => {
+test.describe("Source mode toggle (Mod+/)", () => {
+  test("Mod+/ switches to source mode (raw CodeMirror)", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/tmp/test.md",
       fileContent: CONTENT,
@@ -11,7 +11,7 @@ test.describe("Source mode toggle (Cmd+M)", () => {
 
     await expect(page.locator(".live-preview-editor .cm-content")).toBeVisible();
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
 
     const sourceCm = page.locator(".source-editor .cm-editor");
     await expect(sourceCm).toBeVisible({ timeout: 5_000 });
@@ -21,18 +21,18 @@ test.describe("Source mode toggle (Cmd+M)", () => {
     await expect(sourceCm).toContainText("**bold**");
   });
 
-  test("Cmd+M toggles back to live preview and preserves content", async ({ page, loadApp }) => {
+  test("Mod+/ toggles back to live preview and preserves content", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/tmp/test.md",
       fileContent: CONTENT,
     });
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({
       timeout: 5_000,
     });
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
 
     const editor = page.locator(".live-preview-editor .cm-content");
     await expect(editor).toBeVisible({ timeout: 5_000 });
@@ -48,7 +48,7 @@ test.describe("Source mode toggle (Cmd+M)", () => {
       fileContent: CONTENT,
     });
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     const sourceCm = page.locator(".source-editor .cm-editor");
     await expect(sourceCm).toBeVisible({ timeout: 5_000 });
 
@@ -59,7 +59,7 @@ test.describe("Source mode toggle (Cmd+M)", () => {
     await page.keyboard.type("## New Section");
     await expect(sourceCm).toContainText("## New Section");
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
 
     const editor = page.locator(".live-preview-editor .cm-content");
     await expect(editor).toBeVisible({ timeout: 5_000 });
@@ -80,16 +80,18 @@ test.describe("Position preserved across mode toggle (#65)", () => {
       .click();
     await page.keyboard.press("End");
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     const activeLine = page.locator(".source-editor .cm-activeLine");
     await expect(activeLine).toBeVisible({ timeout: 5_000 });
     await expect(activeLine).toHaveText("Second paragraph.");
 
-    // Focus was restored too: type without clicking first.
+    // Focus was restored too: type without clicking first. Mod+/ pressed
+    // inside each editor switches modes here; toggleComment would claim it
+    // and wrap the line in <!-- --> instead.
     await page.keyboard.type(" Edited.");
     await expect(activeLine).toHaveText("Second paragraph. Edited.");
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     const editor = page.locator(".live-preview-editor .cm-content");
     await expect(editor).toBeVisible({ timeout: 5_000 });
 
@@ -115,7 +117,7 @@ test.describe("Position preserved across mode toggle (#65)", () => {
       page.locator(".live-preview-editor .cm-line", { hasText: lastLine })
     ).toBeInViewport();
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({ timeout: 5_000 });
 
     // Same content visible, not scrolled back to the top-of-document cursor.
@@ -136,7 +138,7 @@ test.describe("Position preserved across mode toggle (#65)", () => {
     });
     expect(topLineText).not.toBe("");
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".live-preview-editor .cm-content")).toBeVisible({ timeout: 5_000 });
     await expect(
       page.locator(".live-preview-editor .cm-line", { hasText: topLineText })
@@ -179,7 +181,7 @@ test.describe("Position preserved across mode toggle (#65)", () => {
     await below.click();
     await page.keyboard.press("End");
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({ timeout: 5_000 });
 
     // Scroll so the viewport top is well inside the raw table.
@@ -190,7 +192,7 @@ test.describe("Position preserved across mode toggle (#65)", () => {
       page.locator(".source-editor .cm-line", { hasText: /^\| cell a1 \|/ })
     ).not.toBeInViewport();
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".live-preview-editor .cm-content")).toBeVisible({ timeout: 5_000 });
 
     // The rendered table's top must sit well above the viewport top — the
@@ -211,7 +213,7 @@ test.describe("Position preserved across mode toggle (#65)", () => {
     // And back: the widget block expands to raw lines again, with the
     // viewport top landing in the mid-table area instead of snapping to
     // the first or last row.
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-editor")).toBeVisible({ timeout: 5_000 });
     await expect
       .poll(
@@ -239,7 +241,7 @@ test.describe("Source editor features", () => {
       fileContent: CONTENT,
     });
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     const sourceCm = page.locator(".source-editor .cm-editor");
     await expect(sourceCm).toBeVisible({ timeout: 5_000 });
 

@@ -55,7 +55,7 @@ test.describe("Outline", () => {
     await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(6) });
     await page.getByRole("tab", { name: "Outline" }).click();
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-content")).toBeVisible();
 
     await expect(page.locator(".outline-item")).toHaveCount(6);
@@ -86,13 +86,16 @@ test.describe("Outline", () => {
     await expect(active).toHaveText("Section 8");
   });
 
-  test("scroll-spy follows the new editor after Cmd+M", async ({ page, loadApp }) => {
+  test("scroll-spy follows the new editor after a source-mode toggle", async ({
+    page,
+    loadApp,
+  }) => {
     await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(8) });
     await page.getByRole("tab", { name: "Outline" }).click();
     const active = page.locator(".outline-item[aria-current='true']");
     await expect(active).toHaveText("Section 1");
 
-    await page.keyboard.press(`${MOD}+m`);
+    await page.keyboard.press(`${MOD}+/`);
     await expect(page.locator(".source-editor .cm-content")).toBeVisible();
 
     // A wheel, not a scrollTop write: the new editor holds its carried-over
