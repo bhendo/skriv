@@ -1,11 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import { type ShortcutId } from "../../utils/shortcuts";
 import { MAC_UA, WINDOWS_UA, makeShortcutHandlers, stubPlatform } from "../mocks/shortcuts";
 
+/** Fire a keydown from the page, as a key typed into it would bubble up to window. */
 function fireKey(key: string, opts: Partial<KeyboardEventInit> = {}): void {
-  window.dispatchEvent(
+  document.body.dispatchEvent(
     new KeyboardEvent("keydown", {
       key,
       bubbles: true,
@@ -13,6 +14,17 @@ function fireKey(key: string, opts: Partial<KeyboardEventInit> = {}): void {
       ...opts,
     })
   );
+}
+
+/** Fire a keydown that a handler below window claims on the way up, as CodeMirror does for a key it ran. */
+function fireClaimedKey(key: string, opts: Partial<KeyboardEventInit> = {}): void {
+  const claim = (e: Event) => e.preventDefault();
+  document.body.addEventListener("keydown", claim);
+  try {
+    fireKey(key, opts);
+  } finally {
+    document.body.removeEventListener("keydown", claim);
+  }
 }
 
 type Handlers = ReturnType<typeof makeShortcutHandlers>;
@@ -36,8 +48,13 @@ function renderShortcuts() {
 
 const META = { metaKey: true };
 const META_SHIFT = { metaKey: true, shiftKey: true };
+const CTRL = { ctrlKey: true };
 
 describe("useKeyboardShortcuts", () => {
+  // The matcher checks the platform's own primary modifier, so each case
+  // names its platform; jsdom's user agent names neither.
+  beforeEach(() => stubPlatform(MAC_UA));
+
   it.each<[chord: string, key: string, init: Partial<KeyboardEventInit>, fires: ShortcutId]>([
     ["Cmd+S", "s", META, "save"],
     ["Cmd+Shift+S", "s", META_SHIFT, "save-as"],
@@ -73,20 +90,63 @@ describe("useKeyboardShortcuts", () => {
     expectOnly(handlers, null);
   });
 
-  it("Ctrl+H fires replace on non-mac platforms", () => {
-    stubPlatform(WINDOWS_UA);
-    const handlers = renderShortcuts();
-
-    fireKey("h", { ctrlKey: true });
-
-    expectOnly(handlers, "replace");
-  });
-
   it("Cmd+H is left to macOS Hide", () => {
-    stubPlatform(MAC_UA);
     const handlers = renderShortcuts();
 
     fireKey("h", META);
+
+    expectOnly(handlers, null);
+  });
+
+  // macOS text editing moves the cursor with Ctrl+letter, and CodeMirror binds
+  // those keys there: Ctrl+N is "next line", not New Window (#155).
+  it.each(["n", "o", "f", "b"])("Ctrl+%s on mac is left to text editing", (key) => {
+    const handlers = renderShortcuts();
+
+    fireKey(key, CTRL);
+
+    expectOnly(handlers, null);
+  });
+
+  it("Ctrl+Cmd+F on mac is left to Enter Full Screen", () => {
+    const handlers = renderShortcuts();
+
+    fireKey("f", { metaKey: true, ctrlKey: true });
+
+    expectOnly(handlers, null);
+  });
+
+  it("a key the editor already handled is left to it", () => {
+    // ⌘B in the editor bolds; the sidebar toggle must not run as well (#155)
+    const handlers = renderShortcuts();
+
+    fireClaimedKey("b", META);
+
+    expectOnly(handlers, null);
+  });
+});
+
+describe("useKeyboardShortcuts off mac", () => {
+  beforeEach(() => stubPlatform(WINDOWS_UA));
+
+  it.each<[chord: string, key: string, init: Partial<KeyboardEventInit>, fires: ShortcutId]>([
+    ["Ctrl+S", "s", CTRL, "save"],
+    ["Ctrl+Shift+L", "L", { ...CTRL, shiftKey: true }, "toggle-outline"],
+    // The non-mac chord where the convention differs
+    ["Ctrl+H", "h", CTRL, "replace"],
+    ["Ctrl+Alt+F", "f", { ...CTRL, altKey: true, code: "KeyF" }, "replace"],
+  ])("%s fires %s", (_chord, key, init, fires) => {
+    const handlers = renderShortcuts();
+
+    fireKey(key, init);
+
+    expectOnly(handlers, fires);
+  });
+
+  it("the Windows or Super key is not the primary modifier", () => {
+    const handlers = renderShortcuts();
+
+    fireKey("s", META);
 
     expectOnly(handlers, null);
   });

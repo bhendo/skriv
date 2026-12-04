@@ -4,6 +4,13 @@ Recurring bugs, root causes, and solutions. Focus on what was learned.
 
 ## Entries
 
+### 2026-12-04 - ⌘B bolded and toggled the sidebar; Ctrl acted as Cmd on macOS (#155)
+
+- **Issue**: In the live-preview editor, ⌘B bolded the selection and also toggled the sidebar (seen during #33, noted, not filed). On macOS, Ctrl+N, Ctrl+O, Ctrl+F and Ctrl+B moved the cursor (CodeMirror's emacs-style bindings) and also opened a new window, the Open dialog or Find, or toggled the sidebar. ⌃⌘F opened Find instead of entering full screen. Off mac, Ctrl+M also toggled CodeMirror's tab-focus mode
+- **Root Cause**: Three gaps. The window keydown handler ran registry shortcuts without checking `defaultPrevented`, so a key CodeMirror had already run fired a second time. `matchShortcut` accepted `metaKey || ctrlKey` on every platform and never required the other modifier to be absent. `appDefaultKeymap` compared CodeMirror key strings literally (`Ctrl-m` is `Mod-m` off mac; `mac`/`win`/`linux` variants were ignored), and nothing compared ProseMark's formatting keymap with the registry at all
+- **Solution**: The handler skips keys already `preventDefault`ed, so the editor wins while it has focus. Matching takes Cmd without Ctrl on mac and Ctrl without Meta elsewhere. `appDefaultKeymap` filters per platform through `canonicalKey`. `shortcutOverlap.test.ts` checks every keymap in both editors' states against the registry on each platform
+- **Prevention**: A registry chord or editor binding that collides now fails `shortcutOverlap.test.ts` on the platform where it collides; keep an intended overlap in its `ALLOWED` list with a reason. App-wide key handlers stay on `window` in the bubble phase and respect `defaultPrevented`, so the focused widget gets first claim on a key
+
 ### 2026-12-04 - CI jobs stalled 10–30 minutes downloading apt packages (#151)
 
 - **Issue**: Every so often one job (Lint Tauri, Test Tauri or Test E2E) sat for 10–30 minutes while the rest of the run finished in about a minute. In 10 of 40 runs a job was held up more than 5 minutes; no job had a timeout
