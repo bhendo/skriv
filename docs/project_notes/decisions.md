@@ -2,6 +2,29 @@
 
 ## Entries
 
+### ADR-008: Merge pull requests with merge commits; main only changes through PRs (2026-12-04)
+
+**Context:**
+
+- PRs were merged with GitHub's "Rebase and merge", which rewrites every commit (new committer date, so a new SHA) even when the branch could fast-forward. Git couldn't tell a merged branch was merged: worktree removal and `git branch -d` warned about unmerged commits, and only 7 of 48 local branches counted as merged (#153)
+- Squash merges rewrite SHAs too, and `git cherry` can't match a squashed commit to the branch's commits
+- GitHub's web UI has no fast-forward merge. Pushing a branch to `main` fast-forwards it, but a ruleset requiring PRs would then need a bypass for the maintainer, and agents push with the maintainer's credentials, so the rule would stop nothing. One commit (9dbd505) had already reached `main` without a PR
+- 35 of the last 40 PRs had two or more commits (usually the change plus its `docs(project-notes)` log). Rebased onto `main`, nothing marked where one PR ended and the next began
+
+**Decision:**
+
+- Merge commits are the only merge method in the repo settings. A merge commit takes the PR title as its subject and the PR body as its message; GitHub deletes the head branch on merge
+- Ruleset `Protect main` on the default branch, with no bypass actors: a change needs a pull request merged with a merge commit, and force pushes and deletion are blocked. No approving review is required, since there is one maintainer
+- Branches stay linear: rebase onto `origin/main`, never merge `main` into them, so each PR is one short loop off a straight first-parent line
+
+**Consequences:**
+
+- `main` holds the same commits as the PR branch, so `git branch -d`, `git branch --merged`, and worktree removal treat merged branches as merged
+- `git log --first-parent main` lists one commit per PR, `git revert -m1 <merge>` undoes a whole PR, and `git bisect --first-parent` visits only states that were the tip of `main`
+- Costs: one extra commit per PR; plain `git log` interleaves branch commits by date, and GitHub's commit list for `main` shows them flat
+- As with rebase-merge, the merged result is not tested before it lands when `main` moved after the PR's last CI run; CI's push run on `main` (ADR-006) catches it afterwards
+- Nothing reaches `main` without a PR, project-notes logs and agent work included. Loosening that means editing the ruleset in the repo settings, not adding a bypass
+
 ### ADR-007: App windows never navigate; the page opens links (2026-12-03)
 
 **Context:**
