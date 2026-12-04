@@ -66,7 +66,8 @@ describe("useKeyboardShortcuts", () => {
     ["Cmd+Alt+F", "ƒ", { ...META, altKey: true, code: "KeyF" }, "replace"],
     ["Cmd+G", "g", META, "find-next"],
     ["Cmd+Shift+G", "G", META_SHIFT, "find-prev"],
-    ["Cmd+B", "b", META, "toggle-sidebar"],
+    // macOS's Show Sidebar key (#156)
+    ["Ctrl+Cmd+S", "s", { ...META, ctrlKey: true }, "toggle-files"],
     ["Cmd+/", "/", META, "toggle-source-mode"],
     ["Cmd+Shift+L", "l", META_SHIFT, "toggle-outline"],
     ["Cmd+Shift+L with an uppercase key", "L", META_SHIFT, "toggle-outline"],
@@ -81,6 +82,12 @@ describe("useKeyboardShortcuts", () => {
   it.each<[chord: string, key: string, init: Partial<KeyboardEventInit>]>([
     ["S without the primary modifier", "s", {}],
     ["Cmd+L without Shift", "l", META],
+    // Bold in the editor; Files moved off it (#156)
+    ["Cmd+B", "b", META],
+    // Every modifier counts: a missing or extra one is another chord
+    ["Ctrl+S", "s", CTRL],
+    ["Ctrl+Cmd+Shift+S", "S", { ...META_SHIFT, ctrlKey: true }],
+    ["Alt+Cmd+S", "ß", { ...META, altKey: true, code: "KeyS" }],
   ])("%s does nothing", (_chord, key, init) => {
     const handlers = renderShortcuts();
 
@@ -122,10 +129,10 @@ describe("useKeyboardShortcuts", () => {
   });
 
   it("a key the editor already handled is left to it", () => {
-    // ⌘B in the editor bolds; the sidebar toggle must not run as well (#155)
+    // A registry chord the editor already ran stays the editor's (#155)
     const handlers = renderShortcuts();
 
-    fireClaimedKey("b", META);
+    fireClaimedKey("s", META);
 
     expectOnly(handlers, null);
   });
@@ -141,6 +148,8 @@ describe("useKeyboardShortcuts off mac", () => {
     // The non-mac chord where the convention differs
     ["Ctrl+H", "h", CTRL, "replace"],
     ["Ctrl+Alt+F", "f", { ...CTRL, altKey: true, code: "KeyF" }, "replace"],
+    // VS Code's Explorer key: Ctrl+B is bold here too (#156)
+    ["Ctrl+Shift+E", "E", { ...CTRL, shiftKey: true }, "toggle-files"],
   ])("%s fires %s", (_chord, key, init, fires) => {
     const handlers = renderShortcuts();
 
@@ -153,6 +162,14 @@ describe("useKeyboardShortcuts off mac", () => {
     const handlers = renderShortcuts();
 
     fireKey("s", META);
+
+    expectOnly(handlers, null);
+  });
+
+  it("the mac Files key binds on mac only", () => {
+    const handlers = renderShortcuts();
+
+    fireKey("s", { ...CTRL, metaKey: true });
 
     expectOnly(handlers, null);
   });

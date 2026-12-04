@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useAutoSave, AUTO_SAVE_DEBOUNCE_MS } from "../../hooks/useAutoSave";
-import { storeAutoSavePref } from "../../utils/autoSavePref";
+import { autoSavePref } from "../../utils/prefs";
 import { deferred } from "../mocks/async";
 
 interface Props {
@@ -51,7 +51,7 @@ describe("useAutoSave", () => {
   });
 
   it("does not schedule when the preference is off", async () => {
-    storeAutoSavePref(false);
+    autoSavePref.store(false);
     const { result, onSave } = renderAutoSave();
 
     act(() => result.current.notifyChange());
@@ -63,7 +63,7 @@ describe("useAutoSave", () => {
     const { result, onSave } = renderAutoSave();
 
     act(() => result.current.notifyChange());
-    storeAutoSavePref(false);
+    autoSavePref.store(false);
     await act(() => vi.advanceTimersByTimeAsync(AUTO_SAVE_DEBOUNCE_MS * 2));
     expect(onSave).not.toHaveBeenCalled();
   });

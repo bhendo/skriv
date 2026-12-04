@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import {
   injectTauriMock,
   type MockDialog,
@@ -10,6 +10,14 @@ export { expect };
 export type { TauriMockConfig };
 
 export const MOD = process.platform === "darwin" ? "Meta" : "Control";
+
+/**
+ * Toggle Files (#156): macOS's Show Sidebar key there, VS Code's Explorer key
+ * elsewhere. The uppercase E matters: "Shift+e" sends key "e" with Shift
+ * held, which no keyboard does, and CodeMirror matches a character key
+ * without its Shift, so the editor ran Ctrl-e (inline code) on Linux.
+ */
+export const FILES_KEY = process.platform === "darwin" ? "Control+Meta+s" : "Control+Shift+E";
 
 /** Markdown doc of `sections` numbered sections, each tall enough to scroll. */
 export function longDoc(sections: number): string {
@@ -28,6 +36,39 @@ export function longDoc(sections: number): string {
 // source-mode lines and the syntax marks live preview keeps in the DOM.
 export function headingLine(n: number): RegExp {
   return new RegExp(`^(# )?Section ${n}$`);
+}
+
+/** An element's laid-out box; throws if it has none. */
+export async function box(locator: Locator) {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error("element not laid out");
+  return b;
+}
+
+/** Open the outline with its top-right button (#156). */
+export async function openOutline(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Toggle Outline" }).click();
+  await expect(page.locator(".outline")).toBeVisible();
+}
+
+/** Close Files with its top-left button (#156). */
+export async function closeFiles(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Toggle Files" }).click();
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+}
+
+/** Wait for the app to show its editor, after a load or reload. */
+async function waitForEditor(page: Page): Promise<void> {
+  await page.waitForSelector(".live-preview-editor .cm-content", { timeout: 10_000 });
+}
+
+/**
+ * Reload the page: the app starts over, as in a new window, with the same
+ * storage and mock config.
+ */
+export async function reloadApp(page: Page): Promise<void> {
+  await page.reload();
+  await waitForEditor(page);
 }
 
 export async function getMockWrites(page: Page): Promise<MockWrite[]> {
@@ -102,7 +143,7 @@ export const test = base.extend<{
     const loadApp = async (config: TauriMockConfig = {}) => {
       await injectTauriMock(page, config);
       await page.goto("/");
-      await page.waitForSelector(".live-preview-editor .cm-content", { timeout: 10_000 });
+      await waitForEditor(page);
     };
     await use(loadApp);
     expect(mockWarnings).toEqual([]);

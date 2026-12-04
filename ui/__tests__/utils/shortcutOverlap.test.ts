@@ -3,13 +3,10 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import { livePreviewExtensions } from "../../components/LivePreviewEditor";
 import { sourceExtensions } from "../../components/SourceEditor";
-import {
-  KEY_PLATFORMS,
-  canonicalKey,
-  claimedKeys,
-  registryKeys,
-  type KeyPlatform,
-} from "../../utils/editorKeymap";
+import { claimedKeys } from "../../utils/editorKeymap";
+import { canonicalKey } from "../../utils/keys";
+import { KEY_PLATFORMS, type KeyPlatform } from "../../utils/platform";
+import { registryKeys } from "../../utils/shortcuts";
 
 /**
  * Overlaps kept on purpose. A key the editor runs never reaches the app's
@@ -17,13 +14,7 @@ import {
  * binding wins while it has focus and the registry's everywhere else. Each
  * one needs a reason.
  */
-const ALLOWED: ReadonlyArray<{ editor: string; key: string; reason: string }> = [
-  {
-    editor: "live preview",
-    key: "Mod-b",
-    reason: "Bold. Toggle Sidebar keeps ⌘B outside the editor until Files gets its own key (#156).",
-  },
-];
+const ALLOWED: ReadonlyArray<{ editor: string; key: string; reason: string }> = [];
 
 const EDITORS: ReadonlyArray<[name: string, extensions: () => Extension]> = [
   ["live preview", livePreviewExtensions],

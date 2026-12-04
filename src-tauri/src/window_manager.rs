@@ -230,7 +230,9 @@ fn build_window<R: tauri::Runtime>(app: &AppHandle<R>, label: &str) -> Result<()
     let nav_app = app.clone();
     let window = tauri::webview::WebviewWindowBuilder::new(app, label, url)
         .title("Untitled")
-        .inner_size(900.0, 700.0)
+        // 1200 wide leaves a text column of about 640 px with Files and the
+        // outline both open (#156).
+        .inner_size(1200.0, 700.0)
         // Windows stay on the app (#129, ADR-007); the page opens links.
         .on_navigation(move |url| crate::navigation::allow_navigation(&nav_app, url))
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)

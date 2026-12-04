@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { loadAutoSavePref } from "../utils/autoSavePref";
+import { autoSavePref } from "../utils/prefs";
 import { useLatestRef } from "./useLatestRef";
 
 /** Fixed by design (#2): only the on/off choice is exposed to users. */
@@ -34,7 +34,7 @@ export function useAutoSave({ hasPath, isModified, onSave }: UseAutoSaveOptions)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const savingRef = useRef(false);
 
-  const shouldAutoSave = useCallback(() => loadAutoSavePref() && hasPathRef.current, [hasPathRef]);
+  const shouldAutoSave = useCallback(() => autoSavePref.load() && hasPathRef.current, [hasPathRef]);
 
   const fire = useCallback(async () => {
     if (!shouldAutoSave() || !isModifiedRef.current) return;

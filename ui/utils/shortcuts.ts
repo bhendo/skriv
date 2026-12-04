@@ -1,27 +1,19 @@
-import { isMacPlatform } from "./platform";
+import { canonicalKey, displayKey, eventKey } from "./keys";
+import { keyPlatform, type KeyPlatform } from "./platform";
 
 /**
  * Single source of truth for keyboard shortcuts (#78). Each entry defines a
- * chord once, in Tauri accelerator syntax: useKeyboardShortcuts matches
- * keydown events against bindings derived from `chord` (and `nonMacChord`),
- * useMenuEvents listens for the menu events derived from `menu`, tooltips
- * render via `displayChord`, and a parity test diffs `id`/`label`/`chord`
- * against the accelerator strings in src-tauri/src/menu.rs.
+ * chord once, in Tauri accelerator syntax: registryKeys turns the chords into
+ * one key table per platform, which useKeyboardShortcuts matches keydown
+ * events against and the editor keymaps are checked against
+ * (editorKeymap.ts); useMenuEvents listens for the menu events derived from
+ * `menu`, tooltips render via `displayChord`, and a parity test diffs
+ * `id`/`label`/`chord` against the accelerator strings in
+ * src-tauri/src/menu.rs.
  *
- * Every binding implicitly requires the primary modifier, and only it (see
- * hasOnlyPrimaryModifier).
+ * A keydown runs a shortcut only when it holds exactly the chord's modifiers,
+ * since the table is keyed by every modifier a key holds (#156).
  */
-
-export interface KeyBinding {
-  /** Matched against e.key.toLowerCase() (with Shift held, key can report uppercase). */
-  key?: string;
-  /** Matched against e.code instead, whenever the chord holds Alt (mac Alt+F rewrites e.key to "ƒ"). */
-  code?: string;
-  alt: boolean;
-  shift: boolean;
-  /** Restrict to mac (true) or non-mac (false); absent for all platforms. */
-  mac?: boolean;
-}
 
 export type ShortcutGroup = "File" | "Search" | "View" | "Help";
 
@@ -33,11 +25,16 @@ interface ShortcutDef {
   label: string;
   /**
    * Tauri accelerator syntax; for menu shortcuts, menu.rs must use this exact
-   * string (parity-tested). Absent for menu-only entries: no keyboard
-   * binding, no accelerator in menu.rs, and the cheatsheet skips them.
+   * string (parity-tested). A chord that names Cmd (Ctrl+Cmd+S) is a mac key
+   * and binds there only, so it needs a `nonMacChord`. Absent for menu-only
+   * entries: no keyboard binding, no accelerator in menu.rs, and the
+   * cheatsheet skips them.
    */
   chord?: string;
-  /** Extra non-mac chord where the convention differs (Ctrl+H for replace): both the displayed and the bound chord there. */
+  /**
+   * The non-mac chord where the convention differs (Ctrl+H for replace):
+   * shown there, and bound there alongside `chord` unless that is a mac key.
+   */
   nonMacChord?: string;
   /** "event": the menu.rs item emits `menu-${id}`; "native": handled in Rust. Absent: no menu item. */
   menu?: "event" | "native";
@@ -130,10 +127,14 @@ const REGISTRY = [
     menu: "event",
   },
   {
-    id: "toggle-sidebar",
+    // ⌃⌘S is macOS's Show Sidebar key (Finder, Mail, Notes); ⌘B, the key
+    // before #156, is bold in the editor (#155). Elsewhere Ctrl+B is bold
+    // too, so Ctrl+Shift+E: VS Code's Explorer key, unbound in the editor.
+    id: "toggle-files",
     group: "View",
-    label: "Toggle Sidebar",
-    chord: "CmdOrCtrl+B",
+    label: "Toggle Files",
+    chord: "Ctrl+Cmd+S",
+    nonMacChord: "Ctrl+Shift+E",
     menu: "event",
   },
   {
@@ -171,98 +172,86 @@ export function menuEventName(id: ShortcutId): string {
   return `menu-${id}`;
 }
 
-/**
- * Chord string → keydown matcher. When the chord holds Alt, the matcher uses
- * e.code: on mac hardware Alt rewrites e.key (Alt+F reports "ƒ"), so a
- * key-based matcher would silently never fire there.
- */
-export function parseChord(chord: string): KeyBinding {
-  const parts = chord.split("+");
-  const letter = parts[parts.length - 1];
-  const alt = parts.includes("Alt");
-  return {
-    ...(alt ? { code: `Key${letter.toUpperCase()}` } : { key: letter.toLowerCase() }),
-    alt,
-    shift: parts.includes("Shift"),
-  };
+export function shortcutById(id: ShortcutId): Shortcut {
+  const shortcut = SHORTCUTS.find((s) => s.id === id);
+  if (!shortcut) throw new Error(`Unknown shortcut: ${id}`);
+  return shortcut;
+}
+
+/** Whether an accelerator chord names Cmd, which makes it a mac key. */
+function isMacChord(chord: string): boolean {
+  return chord.split("+").includes("Cmd");
 }
 
 /**
- * A shortcut's chords and where each binds: `chord` everywhere, `nonMacChord`
- * off mac only. The keydown matchers and the editor's reserved keys
- * (editorKeymap.ts) both read this, so they agree on which chords exist.
+ * The chords a shortcut binds on one platform: `chord` on mac; elsewhere
+ * `chord` unless it is a mac key, then `nonMacChord`.
  */
-export function shortcutChords(
-  shortcut: Shortcut
-): ReadonlyArray<{ chord: string; nonMac: boolean }> {
-  if (shortcut.chord === undefined) return [];
-  const chords = [{ chord: shortcut.chord, nonMac: false }];
-  if (shortcut.nonMacChord) chords.push({ chord: shortcut.nonMacChord, nonMac: true });
+export function platformChords(shortcut: Shortcut, platform: KeyPlatform): string[] {
+  const { chord, nonMacChord } = shortcut;
+  if (chord === undefined) return [];
+  if (platform === "mac") return [chord];
+  const chords = isMacChord(chord) ? [] : [chord];
+  if (nonMacChord !== undefined) chords.push(nonMacChord);
   return chords;
 }
 
-/** A shortcut's keydown matchers, one per chord. */
-export function shortcutBindings(shortcut: Shortcut): readonly KeyBinding[] {
-  return shortcutChords(shortcut).map(({ chord, nonMac }) =>
-    nonMac ? { ...parseChord(chord), mac: false } : parseChord(chord)
+/** An accelerator chord in canonicalKey's spelling: "CmdOrCtrl+Shift+S" → "Meta-Shift-s" on mac. */
+export function chordKey(chord: string, platform: KeyPlatform): string {
+  // Accelerator to CodeMirror syntax: "CmdOrCtrl+Shift+S" → "Mod-Shift-S"
+  return canonicalKey(chord.replace("CmdOrCtrl", "Mod").split("+").join("-"), platform);
+}
+
+function keyTable(platform: KeyPlatform): ReadonlyMap<string, ShortcutId> {
+  return new Map(
+    SHORTCUTS.flatMap((s) =>
+      platformChords(s, platform).map((chord) => [chordKey(chord, platform), s.id] as const)
+    )
   );
 }
 
-const ALL_BINDINGS: ReadonlyArray<{ id: ShortcutId; binding: KeyBinding }> = SHORTCUTS.flatMap(
-  (s) => shortcutBindings(s).map((binding) => ({ id: s.id, binding }))
-);
+const KEY_TABLES: Record<KeyPlatform, ReadonlyMap<string, ShortcutId>> = {
+  mac: keyTable("mac"),
+  win: keyTable("win"),
+  linux: keyTable("linux"),
+};
 
-function matchesBinding(e: KeyboardEvent, key: string, b: KeyBinding): boolean {
-  if (b.mac !== undefined && b.mac !== isMacPlatform()) return false;
-  if (e.altKey !== b.alt || e.shiftKey !== b.shift) return false;
-  return b.code !== undefined ? e.code === b.code : key === b.key;
+/**
+ * Every chord the registry binds on one platform, canonical, with the
+ * shortcut it runs. The keydown matcher and the editor's reserved keys
+ * (editorKeymap.ts) both read this one table, so they cannot disagree.
+ */
+export function registryKeys(platform: KeyPlatform): ReadonlyMap<string, ShortcutId> {
+  return KEY_TABLES[platform];
 }
 
 /**
- * Whether the event holds the platform's primary modifier and not the other
- * one. On mac, Ctrl+letter is text navigation (Ctrl+N is next line, Ctrl+F
- * forward a character; CodeMirror binds them) and Ctrl+Cmd chords belong to
- * the system and the Window menu (⌃⌘F, Enter Full Screen), so neither may
- * run an app shortcut (#155).
+ * The shortcut a keydown event invokes, or null. The event must hold exactly
+ * the chord's modifiers: on mac, Ctrl+letter is text navigation (Ctrl+N is
+ * next line, Ctrl+F forward a character; CodeMirror binds them) and ⌃⌘F is
+ * Window ▸ Enter Full Screen, so ⌘N and ⌘F must not match them (#155).
  */
-function hasOnlyPrimaryModifier(e: KeyboardEvent): boolean {
-  return isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-}
-
-/** The shortcut a keydown event invokes, or null (including when the primary modifier is absent). */
 export function matchShortcut(e: KeyboardEvent): ShortcutId | null {
-  if (!hasOnlyPrimaryModifier(e)) return null;
-  const key = e.key.toLowerCase();
-  for (const { id, binding } of ALL_BINDINGS) {
-    if (matchesBinding(e, key, binding)) return id;
-  }
-  return null;
+  return KEY_TABLES[keyPlatform()].get(eventKey(e)) ?? null;
 }
 
-/** Modifier parts + final key → mac symbols in the platform's ⌥⇧⌘ order, Ctrl+Alt+Shift+X text elsewhere. */
-function displayParts(parts: readonly string[]): string {
-  const key = parts[parts.length - 1].toUpperCase();
-  const alt = parts.includes("Alt");
-  const shift = parts.includes("Shift");
-  if (isMacPlatform()) {
-    return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}⌘${key}`;
-  }
-  return ["Ctrl", alt && "Alt", shift && "Shift", key].filter(Boolean).join("+");
-}
-
-/** Chord for tooltips: mac symbols, Ctrl+Shift+X text elsewhere (honoring nonMacChord). */
+/**
+ * Chord for tooltips: mac symbols, Ctrl+Shift+X text elsewhere. Shows the
+ * platform's own chord, nonMacChord where there is one, which platformChords
+ * lists last.
+ */
 export function displayChord(id: ShortcutId): string {
-  const shortcut = SHORTCUTS.find((s) => s.id === id);
-  if (!shortcut?.chord) throw new Error(`No chord to display for shortcut: ${id}`);
-  const chord = isMacPlatform() ? shortcut.chord : (shortcut.nonMacChord ?? shortcut.chord);
-  return displayParts(chord.split("+"));
+  const platform = keyPlatform();
+  const chords = platformChords(shortcutById(id), platform);
+  if (chords.length === 0) throw new Error(`No chord to display for shortcut: ${id}`);
+  return displayKey(chordKey(chords[chords.length - 1], platform), platform);
 }
 
 /**
  * Display form of a CodeMirror keymap key ("Mod-Alt-x"), for shortcuts that
- * live in the editor keymap rather than the registry (Mod = Cmd or Ctrl,
- * like CmdOrCtrl in accelerator syntax).
+ * live in the editor keymap rather than the registry.
  */
 export function displayEditorChord(key: string): string {
-  return displayParts(key.split("-"));
+  const platform = keyPlatform();
+  return displayKey(canonicalKey(key, platform), platform);
 }

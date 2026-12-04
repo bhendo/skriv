@@ -1,13 +1,6 @@
-import { test, expect, MOD, longDoc } from "../fixtures";
-import type { Locator } from "@playwright/test";
+import { test, expect, MOD, box, longDoc } from "../fixtures";
 
 const WIDTH = 1600;
-
-async function box(locator: Locator) {
-  const b = await locator.boundingBox();
-  if (!b) throw new Error("editor not laid out");
-  return b;
-}
 
 // #90: the scroll region spans the pane, not just the prose column — the
 // scrollbar sits at the window edge and wheel/clicks in the margins reach

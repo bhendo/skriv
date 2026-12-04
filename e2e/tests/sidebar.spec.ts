@@ -1,4 +1,4 @@
-import { test, expect, MOD } from "../fixtures";
+import { test, expect, FILES_KEY, MOD, closeFiles, reloadApp } from "../fixtures";
 
 const FOLDER_FILES = [
   { name: "alpha.md", path: "/notes/alpha.md" },
@@ -95,7 +95,7 @@ test.describe("Sidebar", () => {
     await expect(editor).not.toContainText("edited");
   });
 
-  test("mod+B toggles sidebar visibility outside the editor", async ({ page, loadApp }) => {
+  test("the Files key toggles Files, in the editor too (#156)", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
@@ -104,17 +104,16 @@ test.describe("Sidebar", () => {
 
     const sidebar = page.locator(".sidebar");
     await expect(sidebar).toBeVisible();
-    // The editor takes focus on load, and there mod+B is bold (next test)
-    await page.locator(".live-preview-editor .cm-content").blur();
+    await page.locator(".live-preview-editor .cm-content").click();
 
-    await page.keyboard.press(`${MOD}+b`);
+    await page.keyboard.press(FILES_KEY);
     await expect(sidebar).toHaveCount(0);
 
-    await page.keyboard.press(`${MOD}+b`);
+    await page.keyboard.press(FILES_KEY);
     await expect(sidebar).toBeVisible();
   });
 
-  test("mod+B in the editor bolds without toggling the sidebar (#155)", async ({
+  test("mod+B bolds in the editor and leaves Files alone everywhere (#155, #156)", async ({
     page,
     loadApp,
   }) => {
@@ -132,9 +131,21 @@ test.describe("Sidebar", () => {
 
     await expect(editor).toContainText("**hello**");
     await expect(sidebar).toBeVisible();
+
+    await editor.blur();
+    await page.keyboard.press(`${MOD}+b`);
+    await expect(sidebar).toBeVisible();
   });
 
-  test("on-screen button toggles sidebar visibility", async ({ page, loadApp }) => {
+  test("a new window opens Files as the last one left it", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/current.md", fileContent: "# Current\n" });
+    await closeFiles(page);
+
+    await reloadApp(page);
+    await expect(page.locator(".sidebar")).toHaveCount(0);
+  });
+
+  test("on-screen button toggles Files", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
@@ -142,7 +153,7 @@ test.describe("Sidebar", () => {
     });
 
     const sidebar = page.locator(".sidebar");
-    const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+    const toggle = page.getByRole("button", { name: "Toggle Files" });
     await expect(sidebar).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
