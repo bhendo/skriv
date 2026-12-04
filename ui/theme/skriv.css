@@ -9,21 +9,18 @@
   --skriv-editor-padding-x: 60px;
   --skriv-line-height: 1.7;
   --skriv-code-font-size: 0.9em;
-}
-
-/* Responsive content width (#11) — matches Typora's breakpoints so the
-   writing area expands on larger screens while keeping readable line
-   lengths on smaller ones. */
-@media (min-width: 1400px) {
-  :root {
-    --skriv-editor-max-width: 1024px;
-  }
-}
-
-@media (min-width: 1800px) {
-  :root {
-    --skriv-editor-max-width: 1200px;
-  }
+  /* The Files and outline toggles, from the corners they float in (#156) */
+  --skriv-panel-toggle-size: 24px;
+  --skriv-panel-toggle-offset: 8px;
+  /* What sits beside or below a toggle keeps this far from that edge */
+  --skriv-panel-toggle-clearance: calc(
+    2 * var(--skriv-panel-toggle-offset) + var(--skriv-panel-toggle-size)
+  );
+  /* The outline in the editor's right margin (#156) */
+  --skriv-outline-width: 200px;
+  --skriv-outline-inset: 24px; /* from the editor area's right edge */
+  --skriv-outline-top: calc(var(--skriv-panel-toggle-clearance) + 8px);
+  --skriv-outline-gap: 32px; /* the least room between the text and the outline */
 }
 
 html,
@@ -37,12 +34,69 @@ body,
   color: var(--skriv-color-on-background);
 }
 
+/* The editor area: everything right of the Files panel. The text column
+   sizes from it, not from the window (#156), since with Files open a wide
+   window can still leave the column little room. */
+.editor-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  container: editor-area / inline-size;
+}
+
+/* overflow hidden: .cm-scroller is the only intended scroll container */
+.editor-pane {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Responsive column width (#11) at Typora's breakpoints, so the writing area
+   expands with the room while keeping readable line lengths; and narrower
+   side padding where room is short. */
+@container editor-area (width < 640px) {
+  .editor-pane {
+    --skriv-editor-padding-x: 28px;
+  }
+}
+
+@container editor-area (width >= 1400px) {
+  .editor-pane {
+    --skriv-editor-max-width: 1024px;
+  }
+}
+
+@container editor-area (width >= 1800px) {
+  .editor-pane {
+    --skriv-editor-max-width: 1200px;
+  }
+}
+
 /* Full-bleed scroll region (#90): the wrapper spans the pane so .cm-scroller
    does too — scrollbar at the window edge, wheel and clicks work in the
    margins. The prose column is centered on .cm-content below instead. */
 .source-editor,
 .live-preview-editor {
   height: 100%;
+}
+
+/* Room for the outline (#156). Where the right margin is wide enough, the
+   outline sits in it: the column, centered in the whole area, ends at least
+   --skriv-outline-gap short of it, and toggling the outline moves no text.
+   That holds once the area is the column's max width plus twice the span the
+   outline needs from the right edge. Narrower, the scroller reserves that
+   span less its own side padding on the right, and the column centers in
+   what's left; padding keeps the scrollbar at the window edge (#90).
+   clamp makes the step: the shortfall, scaled far past the reserve, is
+   negative (0) when the outline fits and pins to the reserve otherwise. */
+.editor-area.outline-open .cm-scroller {
+  --skriv-outline-span: calc(
+    var(--skriv-outline-inset) + var(--skriv-outline-width) + var(--skriv-outline-gap)
+  );
+  padding-right: clamp(
+    0px,
+    (var(--skriv-editor-max-width) + 2 * var(--skriv-outline-span) - 100cqw) * 1000,
+    var(--skriv-outline-span) - var(--skriv-editor-padding-x)
+  );
 }
 
 /* Prose column: max-width + auto margins on the content, not the wrapper.
@@ -380,11 +434,11 @@ body,
   background: var(--skriv-color-surface-variant);
 }
 
-/* Search bar */
+/* Search bar, left of the outline toggle (#156) */
 .search-bar {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: var(--skriv-panel-toggle-offset);
+  right: var(--skriv-panel-toggle-clearance);
   display: flex;
   align-items: stretch;
   gap: 4px;
@@ -562,60 +616,40 @@ body,
   border-right: 1px solid var(--skriv-color-outline);
   font-family: var(--skriv-font-sans);
   font-size: 13px;
-  /* Top padding clears the floating .sidebar-toggle button */
-  padding: 40px 8px 8px;
+  /* Top padding clears the floating Files toggle */
+  padding: var(--skriv-panel-toggle-clearance) 8px 8px;
 }
 
-.sidebar-toggle {
+/* Files and outline toggles: top left of the window, top right of the editor */
+.panel-toggle {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: var(--skriv-panel-toggle-offset);
   z-index: 10;
+  box-sizing: border-box;
+  width: var(--skriv-panel-toggle-size);
+  height: var(--skriv-panel-toggle-size);
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--skriv-color-on-surface-variant);
   cursor: pointer;
-  padding: 4px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.sidebar-toggle:hover {
+.panel-toggle.left {
+  left: var(--skriv-panel-toggle-offset);
+}
+
+.panel-toggle.right {
+  right: var(--skriv-panel-toggle-offset);
+}
+
+.panel-toggle:hover {
   background: var(--skriv-color-surface-low);
   color: var(--skriv-color-on-surface);
-}
-
-.sidebar-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 8px;
-}
-
-.sidebar-tab {
-  flex: 1;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--skriv-color-on-surface-variant);
-  cursor: pointer;
-  padding: 4px 8px;
-  font-family: var(--skriv-font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.sidebar-tab:hover {
-  background: var(--skriv-color-surface-low);
-  color: var(--skriv-color-on-surface);
-}
-
-.sidebar-tab.active {
-  background: var(--skriv-color-surface-low);
-  color: var(--skriv-color-primary);
 }
 
 .sidebar-section {
@@ -667,5 +701,77 @@ body,
 .sidebar-empty {
   padding: 4px 8px;
   color: var(--skriv-color-on-surface-variant);
+  font-style: italic;
+}
+
+/* Outline (#156): the document's headings in the editor's right margin, like
+   a docs site's "On this page" list. Part of the page rather than app
+   chrome, so no background or border; it stays put while the document
+   scrolls, and its own list scrolls when it runs long. */
+.outline {
+  /* Muted entries: a mix that stays clearly lighter than the body text in
+     both schemes, where on-surface-variant nearly matches it in dark. */
+  --skriv-outline-muted: color-mix(
+    in srgb,
+    var(--skriv-color-on-background) 65%,
+    var(--skriv-color-background)
+  );
+  position: absolute;
+  top: var(--skriv-outline-top);
+  right: var(--skriv-outline-inset);
+  z-index: 5;
+  width: var(--skriv-outline-width);
+  max-height: calc(100% - var(--skriv-outline-top) - var(--skriv-outline-inset));
+  display: flex;
+  flex-direction: column;
+  font-family: var(--skriv-font-sans);
+  font-size: 13px;
+}
+
+.outline-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--skriv-outline-muted);
+}
+
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The line down the left is each entry's inset shadow rather than a border
+   on the list: the list scrolls, and its clip would cut the current entry's
+   2 px bar to the 1 px inside a border. --depth (set per entry) is its
+   indent below the highest level shown. */
+.outline-item {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 1px 0 0 var(--skriv-color-surface-variant);
+  color: var(--skriv-outline-muted);
+  cursor: pointer;
+  padding: 4px 8px 4px calc(12px + var(--depth, 0) * 12px);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.outline-item:hover {
+  color: var(--skriv-color-on-background);
+}
+
+.outline-item.active {
+  color: var(--skriv-color-on-background);
+  box-shadow: inset 2px 0 0 var(--skriv-color-on-background);
+}
+
+.outline-empty {
+  color: var(--skriv-outline-muted);
   font-style: italic;
 }

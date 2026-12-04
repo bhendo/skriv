@@ -2,49 +2,9 @@
 import { describe, it, expect } from "vitest";
 import { defaultKeymap } from "@codemirror/commands";
 import type { KeyBinding } from "@codemirror/view";
-import {
-  appDefaultKeymap,
-  canonicalKey,
-  claimedKeys,
-  registryKeys,
-  withoutRegistryChords,
-} from "../../utils/editorKeymap";
+import { appDefaultKeymap, claimedKeys, withoutRegistryChords } from "../../utils/editorKeymap";
 
 const noop = () => false;
-
-describe("canonicalKey", () => {
-  it("resolves Mod per platform", () => {
-    expect(canonicalKey("Mod-b", "mac")).toBe("Meta-b");
-    expect(canonicalKey("Mod-b", "win")).toBe("Ctrl-b");
-    expect(canonicalKey("Mod-b", "linux")).toBe("Ctrl-b");
-  });
-
-  it("puts modifiers in one order, whatever order a keymap wrote them in", () => {
-    expect(canonicalKey("Shift-Mod-k", "mac")).toBe(canonicalKey("Mod-Shift-k", "mac"));
-    expect(canonicalKey("Shift-Alt-m", "mac")).toBe("Alt-Shift-m");
-  });
-
-  it("folds modifier aliases and letter case", () => {
-    expect(canonicalKey("Cmd-Alt-[", "mac")).toBe("Alt-Meta-[");
-    expect(canonicalKey("Control-G", "win")).toBe("Ctrl-g");
-  });
-
-  it("keeps a trailing - as the key", () => {
-    expect(canonicalKey("Mod--", "mac")).toBe("Meta--");
-  });
-});
-
-describe("registryKeys", () => {
-  it("holds each registry chord in canonical form", () => {
-    expect(registryKeys("mac").has("Meta-Shift-s")).toBe(true);
-    expect(registryKeys("win").has("Ctrl-Shift-s")).toBe(true);
-  });
-
-  it("adds nonMacChord off mac only", () => {
-    expect(registryKeys("win").has("Ctrl-h")).toBe(true);
-    expect(registryKeys("mac").has("Ctrl-h")).toBe(false);
-  });
-});
 
 describe("claimedKeys", () => {
   it("takes the platform's own key over the default", () => {

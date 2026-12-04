@@ -7,7 +7,6 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
 import { Sidebar, type DirEntryInfo } from "../../components/Sidebar";
-import type { TocHeading } from "../../types/toc";
 
 const FOLDER_FILES: DirEntryInfo[] = [
   { name: "alpha.md", path: "/notes/alpha.md" },
@@ -23,18 +22,7 @@ function mockCommands({ folderFiles = FOLDER_FILES, recentFiles = [] as string[]
 }
 
 function renderSidebar(overrides: Partial<React.ComponentProps<typeof Sidebar>> = {}) {
-  return render(
-    <Sidebar
-      currentPath="/notes/current.md"
-      onFileSelect={vi.fn()}
-      activeTab="files"
-      onTabChange={vi.fn()}
-      headings={[]}
-      activeHeadingIndex={-1}
-      onHeadingSelect={vi.fn()}
-      {...overrides}
-    />
-  );
+  return render(<Sidebar currentPath="/notes/current.md" onFileSelect={vi.fn()} {...overrides} />);
 }
 
 describe("Sidebar", () => {
@@ -108,42 +96,5 @@ describe("Sidebar", () => {
     renderSidebar();
 
     expect(await screen.findByText("No recent files")).not.toBeNull();
-  });
-
-  it("renders Files and Outline tabs with the active tab selected", async () => {
-    mockCommands();
-    renderSidebar();
-
-    const filesTab = screen.getByRole("tab", { name: "Files" });
-    const outlineTab = screen.getByRole("tab", { name: "Outline" });
-
-    expect(filesTab.getAttribute("aria-selected")).toBe("true");
-    expect(outlineTab.getAttribute("aria-selected")).toBe("false");
-    await screen.findByText("No recent files");
-  });
-
-  it("fires onTabChange when a tab is clicked", async () => {
-    mockCommands();
-    const onTabChange = vi.fn();
-    renderSidebar({ onTabChange });
-
-    await userEvent.click(screen.getByRole("tab", { name: "Outline" }));
-
-    expect(onTabChange).toHaveBeenCalledWith("outline");
-  });
-
-  it("shows the outline panel instead of file sections on the outline tab", async () => {
-    mockCommands({ recentFiles: ["/notes/old.md"] });
-    const headings: TocHeading[] = [{ level: 1, text: "Intro", pos: 0 }];
-    const onHeadingSelect = vi.fn();
-    renderSidebar({ activeTab: "outline", headings, onHeadingSelect });
-
-    expect(screen.queryByText("Recent")).toBeNull();
-    expect(screen.queryByText("current.md")).toBeNull();
-    // The directory scan is gated on the Files tab
-    expect(invoke).not.toHaveBeenCalledWith("list_markdown_files", expect.anything());
-
-    await userEvent.click(screen.getByRole("button", { name: "Intro" }));
-    expect(onHeadingSelect).toHaveBeenCalledWith(headings[0]);
   });
 });

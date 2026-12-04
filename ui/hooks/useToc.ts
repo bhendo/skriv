@@ -7,7 +7,7 @@ const EXTRACT_DEBOUNCE_MS = 200;
 
 interface UseTocOptions {
   getView: () => EditorView | null;
-  /** Sidebar visible with the outline tab active. Gates all extraction and listeners. */
+  /** The outline is open. Gates all extraction and listeners. */
   enabled: boolean;
 }
 

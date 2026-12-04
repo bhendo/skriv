@@ -7,30 +7,31 @@ import { SourceEditor } from "./components/SourceEditor";
 import { SearchBar } from "./components/SearchBar";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ReloadBanner } from "./components/ReloadBanner";
+import { OutlinePanel } from "./components/OutlinePanel";
+import { PanelToggle } from "./components/PanelToggle";
 import { ShortcutCheatsheet } from "./components/ShortcutCheatsheet";
 import { Sidebar } from "./components/Sidebar";
-import { SidebarToggle } from "./components/SidebarToggle";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useDocumentLifecycle } from "./hooks/useDocumentLifecycle";
 import { useFile } from "./hooks/useFile";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useLatestRef } from "./hooks/useLatestRef";
 import { useMenuEvents } from "./hooks/useMenuEvents";
+import { usePrefToggle } from "./hooks/usePrefToggle";
 import { useSearch } from "./hooks/useSearch";
 import { useToc } from "./hooks/useToc";
 import { useWindowClose } from "./hooks/useWindowClose";
 import { useWindowTitle } from "./hooks/useWindowTitle";
-import { loadAutoSavePref, storeAutoSavePref } from "./utils/autoSavePref";
+import { autoSavePref, filesOpenPref, outlineOpenPref } from "./utils/prefs";
 import { promptUnsavedChanges } from "./utils/unsavedChanges";
 import { parentDirFromPath } from "./utils/path";
 import type { ShortcutHandlers } from "./utils/shortcuts";
 import { captureEditorPosition } from "./utils/editorPosition";
 import type { EditorPosition } from "./utils/editorPosition";
-import type { SidebarTab } from "./types/toc";
 
 /** Mirror the persisted auto-save preference into the native menu checkbox. */
 function pushAutoSaveMenuState() {
-  void invoke("sync_auto_save_menu", { enabled: loadAutoSavePref() });
+  void invoke("sync_auto_save_menu", { enabled: autoSavePref.load() });
 }
 
 function App() {
@@ -54,8 +55,10 @@ function App() {
   } = useFile();
 
   const [showCheatsheet, setShowCheatsheet] = useState(false);
-  const [sidebarVisible, setSidebarVisible] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("files");
+  // Files on the left and the outline in the right margin open and close
+  // independently (#156), starting the way the last window left them.
+  const [filesOpen, handleToggleFiles] = usePrefToggle(filesOpenPref);
+  const [outlineOpen, handleToggleOutline] = usePrefToggle(outlineOpenPref);
   const [sourceMode, setSourceMode] = useState(false);
   // Document and cursor/scroll position carried atomically from the outgoing
   // editor to its replacement on a mode toggle — one object so a position can
@@ -83,7 +86,7 @@ function App() {
     handleViewReady: tocViewReady,
   } = useToc({
     getView,
-    enabled: sidebarVisible && sidebarTab === "outline",
+    enabled: outlineOpen,
   });
 
   const handleSaveAs = useCallback(
@@ -169,22 +172,6 @@ function App() {
     [handleSave, isModifiedRef, openFile, pathRef]
   );
 
-  const handleToggleSidebar = useCallback(() => {
-    setSidebarVisible((prev) => !prev);
-  }, []);
-
-  // Three-state: hidden → show on Outline; on Files → switch; on Outline → hide.
-  const handleToggleOutline = useCallback(() => {
-    if (!sidebarVisible) {
-      setSidebarVisible(true);
-      setSidebarTab("outline");
-    } else if (sidebarTab !== "outline") {
-      setSidebarTab("outline");
-    } else {
-      setSidebarVisible(false);
-    }
-  }, [sidebarVisible, sidebarTab]);
-
   const handleToggleSourceMode = useCallback(() => {
     const view = getView();
     if (view) {
@@ -236,12 +223,12 @@ function App() {
     "find-next": handleNext,
     "find-prev": handlePrev,
     "toggle-source-mode": handleToggleSourceMode,
-    "toggle-sidebar": handleToggleSidebar,
+    "toggle-files": handleToggleFiles,
     "toggle-outline": handleToggleOutline,
     // Menu-only checkbox; the pref is read fresh wherever it's consulted, so
     // no React state — just persist and mirror into the native menu.
     "toggle-auto-save": () => {
-      storeAutoSavePref(!loadAutoSavePref());
+      autoSavePref.store(!autoSavePref.load());
       pushAutoSaveMenuState();
     },
     // Menu-only, so it opens; Escape, the close button or the backdrop close.
@@ -280,19 +267,9 @@ function App() {
       <ReloadBanner visible={showReloadBanner} onReload={reload} onDismiss={dismissReloadBanner} />
       {showCheatsheet && <ShortcutCheatsheet onClose={() => setShowCheatsheet(false)} />}
       <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
-        <SidebarToggle visible={sidebarVisible} onToggle={handleToggleSidebar} />
-        {sidebarVisible && (
-          <Sidebar
-            currentPath={path}
-            onFileSelect={handleOpenInPlace}
-            activeTab={sidebarTab}
-            onTabChange={setSidebarTab}
-            headings={headings}
-            activeHeadingIndex={activeIndex}
-            onHeadingSelect={navigateToHeading}
-          />
-        )}
-        <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
+        <PanelToggle shortcut="toggle-files" open={filesOpen} onToggle={handleToggleFiles} />
+        {filesOpen && <Sidebar currentPath={path} onFileSelect={handleOpenInPlace} />}
+        <div className={outlineOpen ? "editor-area outline-open" : "editor-area"}>
           {isSearchOpen && (
             <SearchBar
               matchCount={searchInfo.matchCount}
@@ -310,8 +287,7 @@ function App() {
               onClose={closeSearch}
             />
           )}
-          {/* overflow hidden: .cm-scroller is the only intended scroll container */}
-          <div style={{ height: "100%", overflow: "hidden" }}>
+          <div className="editor-pane">
             {/* A different component type remounts: toggling source mode builds a new view. */}
             <Editor
               viewRef={viewRef}
@@ -322,6 +298,18 @@ function App() {
               restorePosition={handoff?.position ?? null}
             />
           </div>
+          {outlineOpen && (
+            <OutlinePanel
+              headings={headings}
+              activeIndex={activeIndex}
+              onHeadingSelect={navigateToHeading}
+            />
+          )}
+          <PanelToggle
+            shortcut="toggle-outline"
+            open={outlineOpen}
+            onToggle={handleToggleOutline}
+          />
         </div>
       </div>
     </div>

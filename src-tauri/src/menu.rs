@@ -134,9 +134,10 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
         "CmdOrCtrl+/",
     )
     .build(handle)?;
-    let toggle_sidebar = accel(
-        MenuItemBuilder::with_id("toggle-sidebar", "Toggle Sidebar"),
-        "CmdOrCtrl+B",
+    // ⌃⌘S, macOS's Show Sidebar key: ⌘B is bold in the editor (#156).
+    let toggle_files = accel(
+        MenuItemBuilder::with_id("toggle-files", "Toggle Files"),
+        "Ctrl+Cmd+S",
     )
     .build(handle)?;
     let toggle_outline = accel(
@@ -147,7 +148,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     let view_menu = SubmenuBuilder::new(handle, "View")
         .item(&toggle_source_mode)
         .separator()
-        .item(&toggle_sidebar)
+        .item(&toggle_files)
         .item(&toggle_outline)
         .build()?;
 
@@ -193,7 +194,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
         // stored preference and pushes the authoritative state back.
         "toggle-auto-save" => emit_to_focused(app, "menu-toggle-auto-save"),
         "toggle-source-mode" => emit_to_focused(app, "menu-toggle-source-mode"),
-        "toggle-sidebar" => emit_to_focused(app, "menu-toggle-sidebar"),
+        "toggle-files" => emit_to_focused(app, "menu-toggle-files"),
         "toggle-outline" => emit_to_focused(app, "menu-toggle-outline"),
         "find" => emit_to_focused(app, "menu-find"),
         "replace" => emit_to_focused(app, "menu-replace"),

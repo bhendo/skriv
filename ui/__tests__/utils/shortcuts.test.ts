@@ -4,26 +4,24 @@ import { describe, it, expect } from "vitest";
 import menuRs from "../../../src-tauri/src/menu.rs?raw";
 import {
   SHORTCUTS,
+  chordKey,
   displayChord,
   displayEditorChord,
   menuEventName,
-  parseChord,
-  shortcutBindings,
-  type KeyBinding,
+  platformChords,
+  registryKeys,
+  shortcutById,
 } from "../../utils/shortcuts";
-import { canonicalKey, registryKeys } from "../../utils/editorKeymap";
+import { canonicalKey } from "../../utils/keys";
+import { KEY_PLATFORMS } from "../../utils/platform";
 import { MAC_UA, WINDOWS_UA, stubPlatform } from "../mocks/shortcuts";
 
-// "/" is allowed only without Alt: parseChord derives Alt matchers as
-// e.code "Key<letter>", which has no equivalent for punctuation.
-const CHORD_GRAMMAR = /^CmdOrCtrl((\+Alt)?(\+Shift)?\+[A-Z]|(\+Shift)?\+\/)$/;
+// The primary modifier, or Ctrl+Cmd for a mac key (⌃⌘S). Alt goes with
+// letters only: under Alt a keydown's letter comes from e.code, which spells
+// punctuation otherwise ("Slash"). "/" takes no Shift: Shift turns its e.key
+// into "?", so the chord could never match.
+const CHORD_GRAMMAR = /^(CmdOrCtrl|Ctrl\+Cmd)((\+Alt)?(\+Shift)?\+[A-Z]|\+\/)$/;
 const NON_MAC_CHORD_GRAMMAR = /^Ctrl(\+Alt)?(\+Shift)?\+[A-Z]$/;
-
-/** The single letter a binding targets, whether it uses key or code. */
-function boundLetter(b: KeyBinding): string {
-  if (b.code !== undefined) return b.code.replace(/^Key/, "").toLowerCase();
-  return b.key ?? "";
-}
 
 describe("shortcut registry invariants", () => {
   it("ids are unique", () => {
@@ -45,9 +43,18 @@ describe("shortcut registry invariants", () => {
     }
   });
 
-  it("chordless entries derive no keydown bindings", () => {
+  it("every chord has a key off mac", () => {
+    // A mac key (Ctrl+Cmd+…) binds on mac only, so it needs a nonMacChord.
+    for (const s of SHORTCUTS.filter((s) => s.chord !== undefined)) {
+      expect(platformChords(s, "win"), `chords of ${s.id} off mac`).not.toEqual([]);
+    }
+  });
+
+  it("chordless entries bind no key", () => {
     for (const s of SHORTCUTS.filter((s) => s.chord === undefined)) {
-      expect(shortcutBindings(s), `bindings of ${s.id}`).toEqual([]);
+      for (const platform of KEY_PLATFORMS) {
+        expect(platformChords(s, platform), `chords of ${s.id}`).toEqual([]);
+      }
     }
   });
 
@@ -57,40 +64,62 @@ describe("shortcut registry invariants", () => {
     }
   });
 
-  it("no two derived bindings can match the same keydown", () => {
-    const all = SHORTCUTS.flatMap((s) => shortcutBindings(s).map((b) => ({ id: s.id, b })));
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j < all.length; j++) {
-        const { id: idA, b: a } = all[i];
-        const { id: idB, b } = all[j];
-        const collide =
-          boundLetter(a) === boundLetter(b) &&
-          a.alt === b.alt &&
-          a.shift === b.shift &&
-          // mac scopes overlap unless explicitly disjoint
-          (a.mac === undefined || b.mac === undefined || a.mac === b.mac);
-        expect(collide, `${idA} and ${idB} bind the same chord`).toBe(false);
+  it.each(KEY_PLATFORMS)("no two chords take the same key on %s", (platform) => {
+    // registryKeys would keep only the last shortcut on a shared key
+    const owners = new Map<string, string[]>();
+    for (const s of SHORTCUTS) {
+      for (const chord of platformChords(s, platform)) {
+        const key = chordKey(chord, platform);
+        owners.set(key, [...(owners.get(key) ?? []), s.id]);
       }
     }
+    expect([...owners.values()].filter((ids) => ids.length > 1)).toEqual([]);
   });
 });
 
-describe("binding derivation", () => {
-  it("parses a plain chord into a key matcher", () => {
-    expect(parseChord("CmdOrCtrl+Shift+G")).toEqual({ key: "g", alt: false, shift: true });
+describe("platformChords", () => {
+  it("binds a CmdOrCtrl chord everywhere", () => {
+    expect(platformChords(shortcutById("save"), "mac")).toEqual(["CmdOrCtrl+S"]);
+    expect(platformChords(shortcutById("save"), "linux")).toEqual(["CmdOrCtrl+S"]);
   });
 
-  it("parses an Alt chord into a code matcher (Alt rewrites e.key on mac hardware)", () => {
-    expect(parseChord("CmdOrCtrl+Alt+P")).toEqual({ code: "KeyP", alt: true, shift: false });
+  it("adds nonMacChord off mac", () => {
+    const replace = shortcutById("replace");
+    expect(platformChords(replace, "mac")).toEqual(["CmdOrCtrl+Alt+F"]);
+    expect(platformChords(replace, "win")).toEqual(["CmdOrCtrl+Alt+F", "Ctrl+H"]);
   });
 
-  it("derives the non-mac binding from nonMacChord, so tooltip and behavior cannot drift", () => {
-    const replace = SHORTCUTS.find((s) => s.id === "replace");
-    if (!replace) throw new Error("replace shortcut missing");
-    expect(shortcutBindings(replace)).toEqual([
-      { code: "KeyF", alt: true, shift: false },
-      { key: "h", alt: false, shift: false, mac: false },
-    ]);
+  it("binds a mac key on mac only, with nonMacChord in its place elsewhere", () => {
+    const files = shortcutById("toggle-files");
+    expect(platformChords(files, "mac")).toEqual(["Ctrl+Cmd+S"]);
+    expect(platformChords(files, "win")).toEqual(["Ctrl+Shift+E"]);
+  });
+});
+
+describe("registryKeys", () => {
+  it("maps each chord in canonical form to its shortcut", () => {
+    expect(registryKeys("mac").get("Meta-Shift-s")).toBe("save-as");
+    expect(registryKeys("win").get("Ctrl-Shift-s")).toBe("save-as");
+  });
+
+  it("holds an Alt chord by its letter", () => {
+    expect(registryKeys("mac").get("Alt-Meta-f")).toBe("replace");
+  });
+
+  it("adds nonMacChord off mac only", () => {
+    expect(registryKeys("win").get("Ctrl-h")).toBe("replace");
+    expect(registryKeys("mac").has("Ctrl-h")).toBe(false);
+  });
+
+  it("holds ⌃⌘S for Files on mac and Ctrl+Shift+E elsewhere (#156)", () => {
+    expect(registryKeys("mac").get("Ctrl-Meta-s")).toBe("toggle-files");
+    expect(registryKeys("linux").get("Ctrl-Shift-e")).toBe("toggle-files");
+    expect(registryKeys("linux").has("Ctrl-Meta-s")).toBe(false);
+  });
+
+  it("leaves ⌘B to the editor's bold (#156)", () => {
+    expect(registryKeys("mac").has("Meta-b")).toBe(false);
+    expect(registryKeys("win").has("Ctrl-b")).toBe(false);
   });
 });
 
@@ -104,6 +133,11 @@ describe("displayChord", () => {
     expect(displayChord("toggle-source-mode")).toBe("⌘/");
   });
 
+  it("puts ⌃ first in a mac key", () => {
+    stubPlatform(MAC_UA);
+    expect(displayChord("toggle-files")).toBe("⌃⌘S");
+  });
+
   it("renders Ctrl chords elsewhere", () => {
     stubPlatform(WINDOWS_UA);
     expect(displayChord("find-next")).toBe("Ctrl+G");
@@ -115,6 +149,7 @@ describe("displayChord", () => {
   it("uses the non-mac chord override where the convention differs", () => {
     stubPlatform(WINDOWS_UA);
     expect(displayChord("replace")).toBe("Ctrl+H");
+    expect(displayChord("toggle-files")).toBe("Ctrl+Shift+E");
   });
 });
 
