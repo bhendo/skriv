@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke, listen, fireListeners, resetTauriMocks } from "../mocks/tauri";
 
@@ -96,5 +96,82 @@ describe("Sidebar", () => {
     renderSidebar();
 
     expect(await screen.findByText("No recent files")).not.toBeNull();
+  });
+
+  describe("floating over the text (#164)", () => {
+    it("is marked floating only with onDismiss", async () => {
+      mockCommands();
+      const { rerender } = renderSidebar();
+      const files = screen.getByRole("complementary", { name: "Files" });
+      expect(files.className).toBe("sidebar");
+
+      rerender(
+        <Sidebar currentPath="/notes/current.md" onFileSelect={vi.fn()} onDismiss={vi.fn()} />
+      );
+      expect(files.className).toBe("sidebar floating");
+      await screen.findByRole("button", { name: "alpha.md" });
+    });
+
+    /** Elements a test adds beside the panel, removed after it. */
+    let extra: HTMLElement | null = null;
+    afterEach(() => {
+      extra?.remove();
+      extra = null;
+    });
+    function addToPage<T extends HTMLElement>(el: T): T {
+      extra = el;
+      document.body.append(el);
+      return el;
+    }
+
+    /** Files floating, once its folder has listed; returns its onDismiss. */
+    async function renderFloating() {
+      mockCommands();
+      const onDismiss = vi.fn();
+      renderSidebar({ onDismiss });
+      await screen.findByRole("button", { name: "alpha.md" });
+      return onDismiss;
+    }
+
+    it("closes on Escape, marking it handled, and on a press elsewhere", async () => {
+      const onDismiss = await renderFloating();
+
+      fireEvent.pointerDown(screen.getByRole("button", { name: "alpha.md" }));
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
+      expect(onDismiss).toHaveBeenCalledOnce();
+
+      fireEvent.pointerDown(document.body);
+      expect(onDismiss).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves a press on the Files button to the button", async () => {
+      const button = addToPage(document.createElement("button"));
+      button.className = "panel-toggle left";
+      const onDismiss = await renderFloating();
+
+      fireEvent.pointerDown(button);
+
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it("leaves an Escape something else handled", async () => {
+      const onDismiss = await renderFloating();
+      const input = addToPage(document.createElement("input"));
+      input.addEventListener("keydown", (e) => e.preventDefault());
+
+      fireEvent.keyDown(input, { key: "Escape" });
+
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it("leaves Escape alone while docked", async () => {
+      mockCommands();
+      renderSidebar();
+      await screen.findByRole("button", { name: "alpha.md" });
+
+      expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
+    });
   });
 });

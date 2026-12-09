@@ -2,6 +2,34 @@
 
 ## Entries
 
+### 2026-12-09 - #164: Keep the text centered at the window's column width
+
+- **Status**: Completed on branch `feature/164-centered-column-outline-ticks` (PR pending review)
+- **Description**: With the outline open, the text sat 98 px left of center in 1200 to 1535 px windows, because the scroller reserved the outline's span. And since #156 sized the column from the editor area, opening Files cost 1400 to 1657 px windows the 1024 px column. Now neither panel narrows or moves the column.
+  - **Column:** its width comes from the window again (`@media` on `:root`, padding included), and the reserve is gone.
+  - **Outline list:** sits in the right margin where it fits, 150 to 200 px wide, 16 px in and 32 px clear of the text. `useOutlineFit` measures that room from the laid-out text with a ResizeObserver, re-keyed on `useToc`'s new `viewEpoch`.
+  - **Outline ticks:** elsewhere a strip of ticks stands in for the list (`OutlineTicks`). The list opens over the text as a card after a 250 ms rest and closes 300 ms after leaving. A click pins it until a heading, Escape or a press outside (`useDismiss`). A wheel over the strip scrolls the document.
+  - **Files:** docks where the window holds it beside the full column (`useFilesPanel`, `filesFit` in `ui/utils/layoutRoom.ts`, from 1236 px). Elsewhere it floats over the text until a file opens, Escape or a press outside, and the floating state isn't stored.
+- **URL**: https://github.com/bhendo/skriv/issues/164
+- **Notes**:
+  - **Choices:**
+    - The outline's inset dropped from 24 to 16 px, so 1280 and 1440 px windows keep the list (162 and 160 px).
+    - Files is 256 px, border-box, so the dock line is a round 1236 px and needs no special case at 1400.
+    - Hover is mouse-only; touch and pen tap the strip.
+    - A pointer move with zero movement is ignored, since browsers send one to update hover after a scroll.
+    - The strip's mousedown is prevented so a press doesn't focus it (Chromium does), and Escape gives focus back to the editor.
+    - `useDismiss` marks the Escape it handles, so one Escape closes one thing.
+    - In source mode the gutter moves the text about 20 px right, so 1280 and 1440 px windows show ticks there.
+  - **`flushSync` tried and dropped:** it closed the frame in which the outline trails a resize, but it flushes every pending update inside the observer's callback, and every e2e spec then logged "ResizeObserver loop completed with undelivered notifications". Without it, the list can sit over the text for one frame after Files docks.
+  - **Unchecked in the macOS app:** hover timing and focus in WebKit; e2e runs Chromium.
+  - **Left from the simplify review:**
+    - **`filesFit` ignores source mode's gutter,** so near 1236 and 1400 px a docked Files can narrow source mode's column by the gutter. Counting the gutter would make Files undock on a mode toggle.
+    - **`listWidth` is App state,** so App re-renders each frame of a window drag while the list's width is between 150 and 200 px. This costs under a millisecond.
+    - **The Files button is exempted from outside presses by its class** (`.panel-toggle.left`). The e2e "button closes it too" test covers a rename.
+    - **A wheel over the margin list still scrolls only the list,** the known gap from #156.
+    - **The gutter growing (99 to 100 lines) isn't re-measured,** since the scroller doesn't resize.
+    - **`tables.ts` `seedTableLayout` reads the column's custom properties** by hand, as `layoutRoom.ts` now does.
+
 ### 2026-12-04 - #162: Open a first window with the outline and without Files
 
 - **Status**: Completed on branch `feature/162-panel-defaults` (PR pending review)

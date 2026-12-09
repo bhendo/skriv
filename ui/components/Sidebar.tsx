@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useDismiss } from "../hooks/useDismiss";
 import { fileNameFromPath, parentFolderName } from "../utils/path";
 
 export interface DirEntryInfo {
@@ -11,16 +12,32 @@ export interface DirEntryInfo {
 interface SidebarProps {
   currentPath: string | null;
   onFileSelect: (path: string) => void;
+  /**
+   * Floating over the text, where the window can't hold it beside the column
+   * (#164): Escape or a press elsewhere calls this to close it.
+   */
+  onDismiss?: () => void;
 }
+
+/** A press on the Files button isn't elsewhere: the button closes Files itself. */
+const FILES_TOGGLE = ".panel-toggle.left";
 
 /**
  * The Files panel, on the left: the open file's folder and the recent files.
+ * Docked beside the text, or floating over it with onDismiss (#164).
  * Mounted only while open, so the directory scan (and its window-focus
  * refetches) runs only then and is fresh each time the panel appears. Memo:
  * open beside the outline, it would otherwise re-render on every scroll-spy
  * and heading update App takes.
  */
-export const Sidebar = memo(function Sidebar({ currentPath, onFileSelect }: SidebarProps) {
+export const Sidebar = memo(function Sidebar({
+  currentPath,
+  onFileSelect,
+  onDismiss,
+}: SidebarProps) {
+  const ref = useRef<HTMLElement>(null);
+  const floating = onDismiss !== undefined;
+  useDismiss(ref, floating, () => onDismiss?.(), FILES_TOGGLE);
   const [folderFiles, setFolderFiles] = useState<DirEntryInfo[]>([]);
   const [recents, setRecents] = useState<string[]>([]);
 
@@ -65,7 +82,7 @@ export const Sidebar = memo(function Sidebar({ currentPath, onFileSelect }: Side
   const visibleRecents = recents.filter((p) => p !== currentPath);
 
   return (
-    <aside className="sidebar" aria-label="Files">
+    <aside ref={ref} className={floating ? "sidebar floating" : "sidebar"} aria-label="Files">
       {currentPath && (
         <section className="sidebar-section">
           <h2 className="sidebar-section-title">{parentFolderName(currentPath)}</h2>

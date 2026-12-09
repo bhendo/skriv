@@ -1,4 +1,5 @@
-import { test, expect, FILES_KEY, MOD, openFiles, reloadApp } from "../fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, FILES_KEY, MOD, openFiles, reloadApp, textBox } from "../fixtures";
 
 const FOLDER_FILES = [
   { name: "alpha.md", path: "/notes/alpha.md" },
@@ -168,5 +169,93 @@ test.describe("Sidebar", () => {
 
     await toggle.click();
     await expect(sidebar).toHaveCount(0);
+  });
+});
+
+// #164: where the window can't hold Files beside the full text column,
+// Files floats over the text for the moment instead of narrowing it.
+test.describe("Files over the text", () => {
+  test.use({ viewport: { width: 1200, height: 800 } });
+
+  const files = (page: Page) => page.locator(".sidebar");
+  const toggle = (page: Page) => page.getByRole("button", { name: "Toggle Files" });
+
+  test("floats over the text, leaving the column where it was", async ({ page, loadApp }) => {
+    await loadApp({
+      openedFile: "/notes/current.md",
+      fileContent: "# Current\n",
+      folderFiles: FOLDER_FILES,
+    });
+    const before = await textBox(page);
+
+    await toggle(page).click();
+    await expect(files(page)).toHaveClass(/floating/);
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    expect(await textBox(page)).toEqual(before);
+
+    // The button closes it too
+    await toggle(page).click();
+    await expect(files(page)).toHaveCount(0);
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("closes once a file is opened", async ({ page, loadApp }) => {
+    await loadApp({
+      openedFile: "/notes/current.md",
+      fileContents: {
+        "/notes/current.md": "# Current\n",
+        "/notes/alpha.md": "# Alpha\n",
+      },
+      folderFiles: FOLDER_FILES,
+    });
+
+    await page.keyboard.press(FILES_KEY);
+    await files(page).getByRole("button", { name: "alpha.md" }).click();
+
+    await expect(page.locator(".live-preview-editor .cm-content")).toContainText("Alpha");
+    await expect(files(page)).toHaveCount(0);
+  });
+
+  test("closes on Escape and on a press elsewhere", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/current.md", fileContent: "# Current\n" });
+
+    await openFiles(page);
+    await page.keyboard.press("Escape");
+    await expect(files(page)).toHaveCount(0);
+
+    await openFiles(page);
+    await page.mouse.click(700, 400);
+    await expect(files(page)).toHaveCount(0);
+  });
+
+  test("isn't remembered for the next window", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/current.md", fileContent: "# Current\n" });
+    await toggle(page).click();
+    await expect(files(page)).toHaveClass(/floating/);
+
+    // Wide enough to dock, had it been stored open
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await reloadApp(page);
+    await expect(files(page)).toHaveCount(0);
+  });
+
+  test("a docked Files steps aside in a narrower window and comes back", async ({
+    page,
+    loadApp,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await loadApp({ openedFile: "/notes/current.md", fileContent: "# Current\n" });
+    await openFiles(page);
+
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(files(page)).toHaveCount(0);
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+    await toggle(page).click();
+    await expect(files(page)).toHaveClass(/floating/);
+
+    // Wider again: docked as stored, and the floating Files is gone
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(files(page)).not.toHaveClass(/floating/);
+    await expect(files(page)).toHaveCount(1);
   });
 });
