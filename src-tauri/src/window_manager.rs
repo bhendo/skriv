@@ -224,15 +224,20 @@ impl WindowManager {
     }
 }
 
+/// A new window's inner size. 1280 wide leaves the outline's list room right
+/// of the 860 px text column (#164), so a first window, which opens with the
+/// outline and without Files (#162), shows the list instead of the ticks
+/// (#166). layout.spec.ts reads the width.
+const NEW_WINDOW_WIDTH: f64 = 1280.0;
+const NEW_WINDOW_HEIGHT: f64 = 700.0;
+
 /// Build a new webview window with standard configuration and focus it.
 fn build_window<R: tauri::Runtime>(app: &AppHandle<R>, label: &str) -> Result<(), String> {
     let url = tauri::WebviewUrl::App("index.html".into());
     let nav_app = app.clone();
     let window = tauri::webview::WebviewWindowBuilder::new(app, label, url)
         .title("Untitled")
-        // 1200 wide leaves a text column of about 640 px with Files and the
-        // outline both open (#156).
-        .inner_size(1200.0, 700.0)
+        .inner_size(NEW_WINDOW_WIDTH, NEW_WINDOW_HEIGHT)
         // Windows stay on the app (#129, ADR-007); the page opens links.
         .on_navigation(move |url| crate::navigation::allow_navigation(&nav_app, url))
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)

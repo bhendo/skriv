@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect, MOD, box, closeOutline, longDoc, openFiles, textBox } from "../fixtures";
 
@@ -20,6 +21,17 @@ async function column(page: Page) {
 
 const list = (page: Page) => page.locator(".outline");
 const ticks = (page: Page) => page.locator(".outline-rail");
+
+/** The width the app opens a window at, read from where build_window sets it. */
+function newWindowWidth(): number {
+  const rust = readFileSync(
+    new URL("../../src-tauri/src/window_manager.rs", import.meta.url),
+    "utf8"
+  );
+  const match = rust.match(/const NEW_WINDOW_WIDTH: f64 = (\d+)\.0;/);
+  if (!match) throw new Error("NEW_WINDOW_WIDTH not found in window_manager.rs");
+  return Number(match[1]);
+}
 
 test.describe("Text column", () => {
   for (const [window, width] of [
@@ -111,9 +123,16 @@ test.describe("Outline placement", () => {
     expect(rail.x).toBeGreaterThan(text.x + text.width);
   });
 
-  test("turns to ticks when Files docks and takes the margin", async ({ page, loadApp }) => {
+  // #166: a new window, which opens with the outline and without Files
+  // (#162), shows the list there; docking Files takes that margin back.
+  test("shows in a new window's margin, and turns to ticks when Files docks", async ({
+    page,
+    loadApp,
+  }) => {
+    await page.setViewportSize({ width: newWindowWidth(), height: 800 });
     await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
     await expect(list(page)).toBeVisible();
+    await expect(ticks(page)).toHaveCount(0);
 
     await openFiles(page);
     await expect(ticks(page)).toBeVisible();
