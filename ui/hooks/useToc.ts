@@ -18,6 +18,8 @@ interface UseTocResult {
   notifyDocChanged: () => void;
   /** Wire to the editor's onViewReady: a new view or document re-keys the outline. */
   handleViewReady: () => void;
+  /** Bumped by handleViewReady, for other hooks that re-key on a new view (useOutlineFit). */
+  viewEpoch: number;
 }
 
 export function useToc({ getView, enabled }: UseTocOptions): UseTocResult {
@@ -118,5 +120,5 @@ export function useToc({ getView, enabled }: UseTocOptions): UseTocResult {
     [getView]
   );
 
-  return { headings, activeIndex, navigateToHeading, notifyDocChanged, handleViewReady };
+  return { headings, activeIndex, navigateToHeading, notifyDocChanged, handleViewReady, viewEpoch };
 }

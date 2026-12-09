@@ -14,15 +14,17 @@ import { Sidebar } from "./components/Sidebar";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useDocumentLifecycle } from "./hooks/useDocumentLifecycle";
 import { useFile } from "./hooks/useFile";
+import { useFilesPanel } from "./hooks/useFilesPanel";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useLatestRef } from "./hooks/useLatestRef";
 import { useMenuEvents } from "./hooks/useMenuEvents";
+import { useOutlineFit } from "./hooks/useOutlineFit";
 import { usePrefToggle } from "./hooks/usePrefToggle";
 import { useSearch } from "./hooks/useSearch";
 import { useToc } from "./hooks/useToc";
 import { useWindowClose } from "./hooks/useWindowClose";
 import { useWindowTitle } from "./hooks/useWindowTitle";
-import { autoSavePref, filesOpenPref, outlineOpenPref } from "./utils/prefs";
+import { autoSavePref, outlineOpenPref } from "./utils/prefs";
 import { promptUnsavedChanges } from "./utils/unsavedChanges";
 import { parentDirFromPath } from "./utils/path";
 import type { ShortcutHandlers } from "./utils/shortcuts";
@@ -57,7 +59,13 @@ function App() {
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   // Files on the left and the outline in the right margin open and close
   // independently (#156), starting the way the last window left them.
-  const [filesOpen, handleToggleFiles] = usePrefToggle(filesOpenPref);
+  // Neither narrows or moves the text column (#164): each floats over the
+  // text where the window has no room for it beside the column.
+  const {
+    mode: filesMode,
+    toggle: toggleFiles,
+    closeFloating: closeFloatingFiles,
+  } = useFilesPanel();
   const [outlineOpen, handleToggleOutline] = usePrefToggle(outlineOpenPref);
   const [sourceMode, setSourceMode] = useState(false);
   // Document and cursor/scroll position carried atomically from the outgoing
@@ -84,10 +92,13 @@ function App() {
     navigateToHeading,
     notifyDocChanged,
     handleViewReady: tocViewReady,
+    viewEpoch,
   } = useToc({
     getView,
     enabled: outlineOpen,
   });
+  const listWidth = useOutlineFit({ getView, enabled: outlineOpen, viewEpoch });
+  const getScroller = useCallback(() => getView()?.scrollDOM ?? null, [getView]);
 
   const handleSaveAs = useCallback(
     async (markdown?: string): Promise<boolean> => {
@@ -172,6 +183,15 @@ function App() {
     [handleSave, isModifiedRef, openFile, pathRef]
   );
 
+  // A floating Files closes once it has done its job
+  const handleFloatingFileSelect = useCallback(
+    (nextPath: string) => {
+      closeFloatingFiles();
+      void handleOpenInPlace(nextPath);
+    },
+    [closeFloatingFiles, handleOpenInPlace]
+  );
+
   const handleToggleSourceMode = useCallback(() => {
     const view = getView();
     if (view) {
@@ -223,7 +243,7 @@ function App() {
     "find-next": handleNext,
     "find-prev": handlePrev,
     "toggle-source-mode": handleToggleSourceMode,
-    "toggle-files": handleToggleFiles,
+    "toggle-files": toggleFiles,
     "toggle-outline": handleToggleOutline,
     // Menu-only checkbox; the pref is read fresh wherever it's consulted, so
     // no React state — just persist and mirror into the native menu.
@@ -267,9 +287,15 @@ function App() {
       <ReloadBanner visible={showReloadBanner} onReload={reload} onDismiss={dismissReloadBanner} />
       {showCheatsheet && <ShortcutCheatsheet onClose={() => setShowCheatsheet(false)} />}
       <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
-        <PanelToggle shortcut="toggle-files" open={filesOpen} onToggle={handleToggleFiles} />
-        {filesOpen && <Sidebar currentPath={path} onFileSelect={handleOpenInPlace} />}
-        <div className={outlineOpen ? "editor-area outline-open" : "editor-area"}>
+        <PanelToggle shortcut="toggle-files" open={filesMode !== "closed"} onToggle={toggleFiles} />
+        {filesMode !== "closed" && (
+          <Sidebar
+            currentPath={path}
+            onFileSelect={filesMode === "floating" ? handleFloatingFileSelect : handleOpenInPlace}
+            onDismiss={filesMode === "floating" ? closeFloatingFiles : undefined}
+          />
+        )}
+        <div className="editor-area">
           {isSearchOpen && (
             <SearchBar
               matchCount={searchInfo.matchCount}
@@ -298,11 +324,13 @@ function App() {
               restorePosition={handoff?.position ?? null}
             />
           </div>
-          {outlineOpen && (
+          {outlineOpen && listWidth !== undefined && (
             <OutlinePanel
               headings={headings}
               activeIndex={activeIndex}
               onHeadingSelect={navigateToHeading}
+              listWidth={listWidth}
+              getScroller={getScroller}
             />
           )}
           <PanelToggle

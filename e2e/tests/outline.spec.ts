@@ -1,8 +1,21 @@
-import { test, expect, MOD, longDoc, headingLine, closeOutline, reloadApp } from "../fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, MOD, box, longDoc, headingLine, closeOutline, reloadApp } from "../fixtures";
 
 const SHORT_DOC = "# One\n\nIntro text\n\n## Two\n\nMore text\n\n### Three\n";
 
+/** Scroll the document to its end, as a scrollbar drag would. */
+async function scrollToEnd(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const scroller = document.querySelector(".cm-scroller");
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
+}
+
 test.describe("Outline", () => {
+  // Wide enough that the list fits in the margin, source mode's gutter and
+  // all; narrower, the ticks stand in for it (#164, below).
+  test.use({ viewport: { width: 1600, height: 720 } });
+
   test("leaves out the single title and indents from the highest level left", async ({
     page,
     loadApp,
@@ -75,10 +88,7 @@ test.describe("Outline", () => {
     await expect(active).toHaveText("Section 5");
 
     // Bottom of the document → last section, even if too short to reach the top
-    await page.evaluate(() => {
-      const scroller = document.querySelector(".cm-scroller");
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
+    await scrollToEnd(page);
     await expect(active).toHaveText("Section 8");
   });
 
@@ -105,10 +115,7 @@ test.describe("Outline", () => {
     const list = page.locator(".outline-list");
     await expect(list).toHaveJSProperty("scrollTop", 0);
 
-    await page.evaluate(() => {
-      const scroller = document.querySelector(".cm-scroller");
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
+    await scrollToEnd(page);
 
     const active = page.locator(".outline-item[aria-current='true']");
     await expect(active).toHaveText("Section 60");
@@ -179,5 +186,101 @@ test.describe("Outline", () => {
     await loadApp();
 
     await expect(page.locator(".outline").getByText("No headings")).toBeVisible();
+  });
+});
+
+// #164: where the margin can't hold the list, ticks stand in for it, and
+// the list opens over the text from them.
+test.describe("Outline as ticks", () => {
+  test.use({ viewport: { width: 1200, height: 800 } });
+
+  // Longer than the card's hover delays: PEEK_OPEN_MS and PEEK_CLOSE_MS
+  const PAST_DELAYS = 500;
+  const DOC = longDoc(8);
+  const card = (page: Page) => page.locator(".outline-card");
+  const rail = (page: Page) => page.getByRole("button", { name: "Outline", exact: true });
+
+  test("show a tick per entry, following the current heading", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+    const ticks = page.locator(".outline-tick");
+    await expect(ticks).toHaveCount(8);
+    await expect(ticks.nth(0)).toHaveClass(/active/);
+
+    await scrollToEnd(page);
+    await expect(ticks.nth(7)).toHaveClass(/active/);
+  });
+
+  test("open the list over the text while the pointer rests on them", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+
+    await rail(page).hover();
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).locator(".outline-item")).toHaveCount(8);
+
+    // Off onto the text: it closes
+    await page.mouse.move(400, 400);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("pin the list on a click; picking a heading jumps there and closes it", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+
+    await rail(page).click();
+    await page.mouse.move(400, 400);
+    await page.waitForTimeout(PAST_DELAYS);
+    await expect(card(page)).toBeVisible();
+
+    await card(page).locator(".outline-item", { hasText: "Section 6" }).click();
+    await expect(
+      page.locator(".live-preview-editor .cm-line", { hasText: headingLine(6) })
+    ).toBeInViewport();
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator(".live-preview-editor .cm-content")).toBeFocused();
+  });
+
+  test("Escape closes a pinned list and gives the editor its focus back", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+    const editor = page.locator(".live-preview-editor .cm-content");
+    await editor.click();
+
+    await rail(page).click();
+    await expect(card(page).locator(".outline-item[aria-current='true']")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(card(page).locator(".outline-item").nth(1)).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(card(page)).toHaveCount(0);
+    await expect(editor).toBeFocused();
+  });
+
+  test("a press elsewhere closes a pinned list", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+
+    await rail(page).click();
+    await expect(card(page)).toBeVisible();
+    await page.mouse.click(400, 400);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("a wheel over them scrolls the document, without opening the list", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+    const scroller = page.locator(".live-preview-editor .cm-scroller");
+    const { x, y, width, height } = await box(rail(page));
+
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.wheel(0, 800);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+    await page.waitForTimeout(PAST_DELAYS);
+    await expect(card(page)).toHaveCount(0);
   });
 });
