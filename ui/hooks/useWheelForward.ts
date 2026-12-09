@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 
 /**
- * A pause this long between wheel events ends a gesture. It's Chromium's
- * latching window for a mouse wheel, which reports no gesture phases.
+ * A pause this long between wheel events ends a gesture the hook took. It's
+ * Chromium's latching window for a mouse wheel, which reports no gesture
+ * phases.
  */
 export const WHEEL_GESTURE_GAP_MS = 500;
 
@@ -36,7 +37,8 @@ function scrollsUnderPointer(target: Element, root: Element, dx: number, dy: num
  * nothing under the pointer can scroll that way (#167): the browser chains a
  * wheel only to ancestors, and the scroller isn't one. As with the browser's
  * own chaining, a gesture keeps its first choice: a flick that runs a long
- * list to its end stops there, and the next one scrolls the document.
+ * list to its end stops there, and the next one scrolls the document. A
+ * gesture passed on is taken whole, so the browser does nothing more with it.
  */
 export function useWheelForward(
   overlaysRef: RefObject<HTMLElement | null>,
@@ -57,13 +59,24 @@ export function useWheelForward(
       const target = scroller();
       if (!target) return;
 
-      const forward =
-        gesture && e.timeStamp - gesture.at < WHEEL_GESTURE_GAP_MS
-          ? gesture.forward
-          : !scrollsUnderPointer(e.target as Element, overlays, e.deltaX, e.deltaY);
+      // The gesture under way holds until a pause or, if left to the
+      // browser, until a wheel it lets this cancel: it does that only for a
+      // gesture's first.
+      const held =
+        gesture &&
+        e.timeStamp - gesture.at < WHEEL_GESTURE_GAP_MS &&
+        (gesture.forward || !e.cancelable)
+          ? gesture
+          : null;
+      const forward = held
+        ? held.forward
+        : !scrollsUnderPointer(e.target as Element, overlays, e.deltaX, e.deltaY);
       gesture = { forward, at: e.timeStamp };
       if (!forward) return;
 
+      // Take the gesture. Left to the browser too, it finds nothing to scroll
+      // under the pointer and bounces the whole window (WebKit on macOS).
+      e.preventDefault();
       const unit =
         e.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? LINE_PX
@@ -73,10 +86,10 @@ export function useWheelForward(
       target.scrollBy(e.deltaX * unit, e.deltaY * unit);
     };
 
-    // Not passive: the browser scrolls a list before a passive listener
-    // hears the wheel, so the list would already look to be at its end. Only
-    // a gesture's first wheel waits on this; the rest come after the scroll,
-    // and the gesture's choice covers them.
+    // Not passive, so it can take a gesture, and hears the gesture's first
+    // wheel before the browser scrolls a list, which a passive listener would
+    // already find at its end. Unless taken, the rest of a gesture comes
+    // after the scroll, and the gesture's choice covers it.
     overlays.addEventListener("wheel", onWheel, { passive: false });
     return () => overlays.removeEventListener("wheel", onWheel);
   }, [overlaysRef]);

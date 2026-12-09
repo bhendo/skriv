@@ -46,11 +46,16 @@ describe("useWheelForward (#167)", () => {
   const list = () => screen.getByTestId("list");
   const entry = () => screen.getByRole("button", { name: "Entry" });
 
-  /** A wheel over `el`, a step after the last. */
-  function wheel(el: Element, init: WheelEventInit) {
+  /**
+   * A wheel over `el`, a step after the last; whether the hook took it.
+   * Cancelable unless `init` says not, as a gesture's first wheel is: once
+   * a gesture is left to it, the browser lets listeners cancel no more.
+   */
+  function wheel(el: Element, init: WheelEventInit): boolean {
     const event = createEvent.wheel(el, init);
     Object.defineProperty(event, "timeStamp", { value: (now += STEP) });
     fireEvent(el, event);
+    return event.defaultPrevented;
   }
 
   /** Long enough that the next wheel starts a new gesture. */
@@ -64,10 +69,11 @@ describe("useWheelForward (#167)", () => {
     scroller.scrollBy = vi.fn() as typeof scroller.scrollBy;
   });
 
-  it("passes a wheel over what can't scroll on to the document", () => {
+  it("passes a wheel over what can't scroll on to the document, and takes it", () => {
     stubScroll(list(), 100, 100);
 
-    wheel(entry(), { deltaX: 4, deltaY: 120 });
+    // Taken: left to the browser too, it would bounce the whole window
+    expect(wheel(entry(), { deltaX: 4, deltaY: 120 })).toBe(true);
     expect(scroller.scrollBy).toHaveBeenLastCalledWith(4, 120);
 
     wheel(screen.getByRole("heading", { name: "Outline" }), { deltaY: -60 });
@@ -76,7 +82,7 @@ describe("useWheelForward (#167)", () => {
 
   it("leaves a wheel to a list that can scroll that way, and passes it on at the list's end", () => {
     stubScroll(list(), 400, 100, 0);
-    wheel(entry(), { deltaY: 120 });
+    expect(wheel(entry(), { deltaY: 120 })).toBe(false);
     expect(scroller.scrollBy).not.toHaveBeenCalled();
 
     // Already at the top, so up is the document's
@@ -91,22 +97,36 @@ describe("useWheelForward (#167)", () => {
     expect(scroller.scrollBy).toHaveBeenLastCalledWith(0, 120);
   });
 
-  it("keeps a gesture's first choice until a pause", () => {
+  it("leaves the rest of a gesture to the list, and takes the browser's next one", () => {
     stubScroll(list(), 400, 100, 0);
     wheel(entry(), { deltaY: 120 });
 
     // The list ran to its end mid-gesture: the rest of the flick stops there
     list().scrollTop = 300;
     pause(WHEEL_GESTURE_GAP_MS - STEP - 1);
-    wheel(entry(), { deltaY: 120 });
+    wheel(entry(), { deltaY: 120, cancelable: false });
     expect(scroller.scrollBy).not.toHaveBeenCalled();
 
-    // The next gesture scrolls the document, and holds on to it over the list
-    pause();
+    // A swipe hard on its heels, without a pause: the browser starts a new
+    // gesture, and its first wheel is cancelable again
     wheel(entry(), { deltaY: 120 });
     expect(scroller.scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds on to a gesture it takes until a pause", () => {
+    stubScroll(list(), 400, 100, 300);
+    wheel(entry(), { deltaY: 120 });
+
+    // The list moved to follow the document's current heading, and can
+    // scroll again: the gesture is still the document's
+    list().scrollTop = 200;
+    wheel(entry(), { deltaY: 120 });
     wheel(entry(), { deltaY: -120 });
-    expect(scroller.scrollBy).toHaveBeenCalledTimes(2);
+    expect(scroller.scrollBy).toHaveBeenCalledTimes(3);
+
+    pause();
+    expect(wheel(entry(), { deltaY: 120 })).toBe(false);
+    expect(scroller.scrollBy).toHaveBeenCalledTimes(3);
   });
 
   it("counts overflow hidden as not scrolling", () => {

@@ -138,13 +138,25 @@ test.describe("Outline", () => {
 
   // #167: the outline sits outside the scroller, so nothing chains a wheel
   // from it to the document; useWheelForward passes one on.
-  test("a wheel over a short list scrolls the document", async ({ page, loadApp }) => {
+  test("a wheel over a short list scrolls the document, taken from the browser", async ({
+    page,
+    loadApp,
+  }) => {
     await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(8) });
+    // On window, after the outline's listener. Left to the browser too, the
+    // wheel would bounce the whole window in WebKit on macOS.
+    const taken = page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) =>
+          window.addEventListener("wheel", (e) => resolve(e.defaultPrevented), { once: true })
+        )
+    );
 
     await page.locator(".outline-item", { hasText: "Section 4" }).hover();
     await page.mouse.wheel(0, 800);
 
     await expect.poll(() => docScrollTop(page)).toBeGreaterThan(0);
+    expect(await taken).toBe(true);
   });
 
   test("a wheel over a long list scrolls the list, then the document once it can't", async ({
