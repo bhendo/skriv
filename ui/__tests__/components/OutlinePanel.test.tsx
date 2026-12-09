@@ -20,7 +20,6 @@ function renderOutline(overrides: Partial<Props> = {}) {
     activeIndex: -1,
     onHeadingSelect: vi.fn(),
     listWidth: 200,
-    getScroller: () => null,
     ...overrides,
   };
   const result = render(<OutlinePanel {...props} />);
@@ -197,25 +196,10 @@ describe("OutlinePanel as ticks (#164)", () => {
     expect(card()).toBeNull();
   });
 
-  it("passes a wheel on to the document and cancels a pending open", () => {
-    const scroller = document.createElement("div");
-    scroller.scrollBy = vi.fn() as typeof scroller.scrollBy;
-    renderTicks({ getScroller: () => scroller });
-
-    fireEvent.pointerEnter(rail(), mouse);
-    fireEvent.wheel(rail(), { deltaX: 0, deltaY: 120 });
-    wait(PEEK_OPEN_MS * 4);
-
-    expect(card()).toBeNull();
-    expect(scroller.scrollBy).toHaveBeenCalledWith(0, 120);
-
-    // A wheel counting lines, not pixels
-    fireEvent.wheel(rail(), { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
-    expect(scroller.scrollBy).toHaveBeenLastCalledWith(0, 48);
-  });
-
+  // A wheel cancels a pending open. App passes the wheel on to the document
+  // (useWheelForward).
   it("after a wheel, opens again once the pointer moves, not on a scroll's hover update", () => {
-    renderTicks({ getScroller: () => null });
+    renderTicks();
     fireEvent.pointerEnter(rail(), mouse);
     fireEvent.wheel(rail(), { deltaY: 120 });
 

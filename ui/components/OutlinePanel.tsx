@@ -7,7 +7,6 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
 } from "react";
 import type { TocHeading } from "../types/toc";
 import { outlineEntries, type OutlineEntry } from "../toc/outline";
@@ -25,8 +24,6 @@ interface OutlinePanelProps {
   onHeadingSelect: (heading: TocHeading) => void;
   /** The list's width in the right margin, or null for the ticks (useOutlineFit). */
   listWidth: number | null;
-  /** The document's scroller: a wheel over the ticks scrolls it. */
-  getScroller: () => HTMLElement | null;
 }
 
 /**
@@ -39,17 +36,11 @@ export function OutlinePanel({
   activeIndex,
   onHeadingSelect,
   listWidth,
-  getScroller,
 }: OutlinePanelProps) {
   const entries = useMemo(() => outlineEntries(headings), [headings]);
   if (listWidth === null) {
     return (
-      <OutlineTicks
-        entries={entries}
-        activeIndex={activeIndex}
-        onHeadingSelect={onHeadingSelect}
-        getScroller={getScroller}
-      />
+      <OutlineTicks entries={entries} activeIndex={activeIndex} onHeadingSelect={onHeadingSelect} />
     );
   }
   return (
@@ -152,7 +143,6 @@ interface OutlineTicksProps {
   entries: OutlineEntry[];
   activeIndex: number;
   onHeadingSelect: (heading: TocHeading) => void;
-  getScroller: () => HTMLElement | null;
 }
 
 /**
@@ -163,7 +153,7 @@ interface OutlineTicksProps {
  * a press elsewhere. The card covers the ticks, so the pointer moves onto it
  * without leaving.
  */
-function OutlineTicks({ entries, activeIndex, onHeadingSelect, getScroller }: OutlineTicksProps) {
+function OutlineTicks({ entries, activeIndex, onHeadingSelect }: OutlineTicksProps) {
   const [card, setCard] = useState<CardState>("closed");
   const rootRef = useRef<HTMLDivElement>(null);
   const openTimer = useRef<Timer>(undefined);
@@ -211,20 +201,9 @@ function OutlineTicks({ entries, activeIndex, onHeadingSelect, getScroller }: Ou
     if (card === "peek") closeTimer.current = setTimeout(close, PEEK_CLOSE_MS);
   };
 
-  // The ticks sit outside the scroller, so a wheel over them would scroll
-  // nothing: pass it on to the document.
-  const onWheel = (e: ReactWheelEvent) => {
-    clearTimer(openTimer);
-    const scroller = getScroller();
-    if (!scroller) return;
-    const unit =
-      e.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? 16
-        : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? scroller.clientHeight
-          : 1;
-    scroller.scrollBy(e.deltaX * unit, e.deltaY * unit);
-  };
+  // App passes a wheel over the ticks on to the document (useWheelForward);
+  // here it only cancels a pending open.
+  const onWheel = () => clearTimer(openTimer);
 
   const pin = () => {
     clearTimer(openTimer);

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, MOD, box, longDoc, headingLine, closeOutline, reloadApp } from "../fixtures";
 
 const SHORT_DOC = "# One\n\nIntro text\n\n## Two\n\nMore text\n\n### Three\n";
@@ -10,6 +10,19 @@ async function scrollToEnd(page: Page): Promise<void> {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   });
 }
+
+/** How far the document has scrolled. */
+function docScrollTop(page: Page): Promise<number> {
+  return page.locator(".live-preview-editor .cm-scroller").evaluate((el) => el.scrollTop);
+}
+
+/** How far `list` has left to scroll down: under a pixel at its end. */
+function roomBelow(list: Locator): Promise<number> {
+  return list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+}
+
+/** Longer than WHEEL_GESTURE_GAP_MS: the next wheel starts a new gesture. */
+const PAST_GESTURE = 600;
 
 test.describe("Outline", () => {
   // Wide enough that the list fits in the margin, source mode's gutter and
@@ -121,6 +134,59 @@ test.describe("Outline", () => {
     await expect(active).toHaveText("Section 60");
     await expect(active).toBeInViewport();
     expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
+
+  // #167: the outline sits outside the scroller, so nothing chains a wheel
+  // from it to the document; useWheelForward passes one on.
+  test("a wheel over a short list scrolls the document", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(8) });
+
+    await page.locator(".outline-item", { hasText: "Section 4" }).hover();
+    await page.mouse.wheel(0, 800);
+
+    await expect.poll(() => docScrollTop(page)).toBeGreaterThan(0);
+  });
+
+  test("a wheel over a long list scrolls the list, then the document once it can't", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(60) });
+    const list = page.locator(".outline-list");
+
+    await list.hover();
+    await page.mouse.wheel(0, 100_000);
+    await expect.poll(() => roomBelow(list)).toBeLessThan(1);
+    expect(await docScrollTop(page)).toBe(0);
+
+    await page.waitForTimeout(PAST_GESTURE);
+    await page.mouse.wheel(0, 800);
+    await expect.poll(() => docScrollTop(page)).toBeGreaterThan(0);
+  });
+
+  // The outline's wheel listener isn't passive, so the browser waits on it
+  // before scrolling; that wait must stay off the document's own wheels.
+  test("a wheel over the text doesn't wait on the outline's listener", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(8) });
+    // Listening from here on: the hover's own calls into the page come after
+    const cancelable = page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) =>
+          document.addEventListener("wheel", (e) => resolve(e.cancelable), {
+            capture: true,
+            once: true,
+          })
+        )
+    );
+
+    await page.locator(".live-preview-editor .cm-line").nth(3).hover();
+    await page.mouse.wheel(0, 300);
+
+    // Cancelable: the browser held the scroll for a listener that could prevent it
+    expect(await cancelable).toBe(false);
   });
 
   test("stays put while the document scrolls", async ({ page, loadApp }) => {
@@ -273,14 +339,43 @@ test.describe("Outline as ticks", () => {
     loadApp,
   }) => {
     await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
-    const scroller = page.locator(".live-preview-editor .cm-scroller");
     const { x, y, width, height } = await box(rail(page));
 
     await page.mouse.move(x + width / 2, y + height / 2);
     await page.mouse.wheel(0, 800);
-    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(() => docScrollTop(page)).toBeGreaterThan(0);
 
     await page.waitForTimeout(PAST_DELAYS);
     await expect(card(page)).toHaveCount(0);
+  });
+
+  test("a wheel over the card's short list scrolls the document under it", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: DOC });
+
+    await rail(page).click();
+    await card(page).locator(".outline-item", { hasText: "Section 4" }).hover();
+    await page.mouse.wheel(0, 800);
+
+    await expect.poll(() => docScrollTop(page)).toBeGreaterThan(0);
+    await expect(card(page)).toBeVisible();
+  });
+
+  test("a wheel over the card's long list scrolls the list, not the document under it", async ({
+    page,
+    loadApp,
+  }) => {
+    await loadApp({ openedFile: "/notes/doc.md", fileContent: longDoc(60) });
+    const list = card(page).locator(".outline-list");
+
+    await rail(page).click();
+    await list.hover();
+    // To the list's end and past it, all in one gesture
+    await page.mouse.wheel(0, 100_000);
+
+    await expect.poll(() => roomBelow(list)).toBeLessThan(1);
+    expect(await docScrollTop(page)).toBe(0);
   });
 });

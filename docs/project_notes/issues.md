@@ -2,6 +2,25 @@
 
 ## Entries
 
+### 2026-12-09 - #167: Scroll the document from a wheel over the outline when the list can't scroll
+
+- **Status**: Completed on branch `feature/167-outline-wheel-forward` (PR pending review)
+- **Description**: A wheel over the outline, in the margin or in the card, now scrolls the document when nothing under the pointer can scroll that way: a short list, the title, or a long list already at that end. A long list still scrolls itself first. One forwarder covers the list, the card and the ticks. `useWheelForward` (`ui/hooks/useWheelForward.ts`) listens on `.editor-overlays`, a new wrapper in App around the outline and its toggle. It replaces the ticks' own forwarding, so `OutlinePanel` loses its `getScroller` prop and the ticks' `onWheel` only cancels a pending open. It converts `deltaMode` as the ticks did, and leaves Ctrl + wheel (a trackpad pinch) alone.
+- **URL**: https://github.com/bhendo/skriv/issues/167
+- **Notes**:
+  - **Choices:**
+    - **A gesture keeps its first choice** until a 500 ms pause, Chromium's latching window for a mouse wheel. A flick that runs a long list to its end stops there instead of carrying on into the document; the next gesture scrolls the document.
+    - **The listener isn't passive.** The first try was React's `onWheel` on `.editor-area`, which React registers passive. Logging the wheels in e2e showed the browser had already scrolled the list to its end when the handler ran, so the handler forwarded the wheel as well: one 100,000 px wheel ran the list to its end and scrolled the document 84,156 px. A non-passive listener makes the browser wait on it for a gesture's first wheel. The rest come non-blocking, after the scroll, and the gesture's choice covers them.
+    - **On a wrapper, not on `.editor-area`:** a non-passive listener there would make the first wheel of every document scroll wait on the main thread (CodeMirror only observes wheels, passively). The wrapper is a plain block, of no height since its children are positioned. Measured with `WheelEvent.cancelable` in Chromium: `display: contents` left the outline out of the listener's region (its wheels stayed non-blocking), and an absolute `pointer-events: none` layer put the text in it (the document's wheels became blocking).
+    - **The search bar stays outside the wrapper,** before the editor, to keep its Tab order, so a wheel over it still does nothing.
+  - **Tests:** the hook's unit tests stamp each event's `timeStamp` by hand: jsdom stamps events from its own `Date.now`, which fake timers don't move. e2e covers a short and a long margin list, the card's short and long lists, and checks that a wheel over the text stays non-cancelable. With the forwarder removed, the four forwarding tests fail.
+  - **Unchecked in the macOS app:** how WebKit draws the listener's region; e2e runs Chromium. If it left the outline out, as Chromium does for `display: contents`, a gesture whose first wheel runs a long list to its end would also scroll the document.
+  - **Pre-existing flake:** `layout.spec.ts` "measures source mode's text, gutter and all" reads the outline's box once, right after Mod+/, while the outline may still be remounting. It failed 7 of 60 repeats on `main`'s code and 2 of 30 on this branch. Not fixed here.
+  - **Not reproduced:** `holdScrollAnchor` cancels only on input over the editor (`view.dom`), so while it holds the position after a mode toggle (up to 30 frames), a wheel forwarded from the outline would be pulled back. The ticks already had this.
+  - **Left from the simplify review:**
+    - **The deeper fix would put the outline inside the scroller,** so the browser chains its wheels natively (its own latching, momentum and rubber-banding, no listener). For example, portal it into `view.scrollDOM` in a `position: sticky` layer. Not done here: it reverses the outside-the-scroller placement of #156 and #164. The outline would remount on every Mod+/, closing a pinned card. The card would need a z-index above CodeMirror's cursor layer (150), and the outline would need resets against the scroller's fonts. `useOutlineFit` would also have to measure to the scroller's client box.
+    - **`docScrollTop` stays local to `outline.spec.ts`;** `scroll-region.spec.ts` and `click-position.spec.ts` still read the scroller's `scrollTop` inline.
+
 ### 2026-12-09 - #166: Open new windows 1280 px wide, so the outline shows as a list
 
 - **Status**: Completed on branch `feature/166-new-window-1280` (PR pending review)
