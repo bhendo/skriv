@@ -2,6 +2,17 @@
 
 ## Entries
 
+### 2026-12-09 - #166: Open new windows 1280 px wide, so the outline shows as a list
+
+- **Status**: Completed on branch `feature/166-new-window-1280` (PR pending review)
+- **Description**: New windows open 1280 × 700, up from 1200 × 700. The outline's list needs 198 px right of the 860 px column (#164), so it first fits at 1256 px; a 1200 px window left 170 px and a first window showed the ticks. At 1280 the list is about 162 px wide with Files closed, Files docks if opened (from 1236 px) and the outline goes back to ticks, and the column stays 860 px until 1400. The size moved into `NEW_WINDOW_WIDTH` and `NEW_WINDOW_HEIGHT` in `window_manager.rs`, whose comment replaces #156's stale reason.
+- **URL**: https://github.com/bhendo/skriv/issues/166
+- **Notes**:
+  - **Regression test:** the `layout.spec.ts` test of Files docking over the outline ran at 1280 only because that is Playwright's default viewport. It now reads `NEW_WINDOW_WIDTH` from `window_manager.rs`, opens at that width, and checks the list shows before Files docks. It fails at 1200. Tauri's mock runtime reports every window's size as 0 × 0, so a Rust test can't see it.
+  - **Source mode:** its gutter moves the text right, so a 1280 px window shows the ticks there, as #164 intends. Every window opens in live preview.
+  - **Smaller screens:** nothing clamps the width. tao builds the window at the given size and centers it, and AppKit fits only a resizable window's height to its screen. Apple silicon laptops and iMacs default to at least 1440 pt wide, and a 1280 × 800 screen holds the window exactly. On a scaled 1024 pt screen both edges overhang, as they did at 1200.
+  - **Restored sizes:** none. No code stores a window's size or position, so every window opens at this size.
+
 ### 2026-12-09 - #164: Keep the text centered at the window's column width
 
 - **Status**: Completed on branch `feature/164-centered-column-outline-ticks` (PR pending review)
