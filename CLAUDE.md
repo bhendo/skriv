@@ -57,60 +57,47 @@ make format-ui # Prettier
 make format-tauri      # cargo fmt
 ```
 
-## Git Workflow
+<!-- dev-workflow:begin. /dev-workflow:adopt rewrites this block from the plugin, so change it there (github.com/bhendo/claude-plugins, plugins/dev-workflow). This project's own rules go in "Workflow Specifics" after the block. -->
 
-- Standard delivery loop, even for small fixes: file a GitHub issue (`gh issue create`), branch from `main` in a worktree, implement with regression tests, run `make check`, polish the branch, open a PR that references the issue, and wait for review — never commit directly to `main`
-- PRs merge with a merge commit, the only method the repo allows (ADR-008); the PR title becomes its subject and the PR body its message. The `Protect main` ruleset rejects every direct push to `main`, with no bypass, so all changes, project-notes logs included, go through a PR
-- Keep a branch current by rebasing onto `origin/main` and pushing with `--force-with-lease`; never merge `main` into a branch. `git log --first-parent main` reads one commit per PR, and merged branches stay ancestors of `main`, so `git branch -d` and worktree removal see them as merged
-- Branch naming: `<type>/<issue-number>-<short-description>` where type is `feature`, `bug`, `chore`, `refactor`, `docs`, etc. (e.g., `feature/42-add-dark-mode`, `bug/15-fix-save-crash`)
-- One worktree per task: `claude -w <name>` (or EnterWorktree) checks out `origin/main` in `.claude/worktrees/<name>` on a `worktree-<name>` branch. Rename it to the convention (`git branch -m`); the first `pnpm` command installs `node_modules` (#147). Cargo dependencies come prebuilt from the shared build dir (ADR-006), so the first build compiles only `skriv`
-- Worktrees share one Cargo build dir: never run `make clean` or `cargo clean` (they wipe it for every checkout), and concurrent Cargo builds wait on its lock. Only one `make dev` can run at a time (Tauri pins port 1420); e2e runs pick a port per checkout and can run in parallel (#145)
-- Log the completed work in `docs/project_notes/issues.md` before opening the PR (see Project Memory System)
+## Delivery Workflow
+
+This repo follows the [dev-workflow](https://github.com/bhendo/claude-plugins/tree/main/plugins/dev-workflow) delivery loop. Where the plugin is installed, `/dev-workflow:deliver` runs it; the rules below hold either way.
+
+- Every change, however small, goes through the loop: file a GitHub issue (`gh issue create`), branch from `origin/main` in a worktree, implement with regression tests, pass the gate (see Workflow Specifics), polish the branch (`/dev-workflow:polish-branch`), log the work in `docs/project_notes/issues.md`, open a PR that references the issue, and wait for review. Never merge a PR yourself
+- Never commit to `main`. PRs merge with a merge commit, the only method the repo allows; the PR title becomes the commit's subject and the PR body its message. The `Protect main` ruleset rejects every direct push, with no bypass, so all changes, project-notes logs included, go through a PR
+- Branch names: `<type>/<issue-number>-<short-description>`, where type is `feature`, `bug`, `chore`, `refactor`, `docs`, etc. (e.g. `feature/42-add-dark-mode`, `bug/15-fix-save-crash`)
+- One worktree per task: `claude -w <name>` (or EnterWorktree) checks out `origin/main` in `.claude/worktrees/<name>` on a `worktree-<name>` branch. Rename it to the convention with `git branch -m`
+- Keep a branch current by rebasing onto `origin/main` and pushing with `--force-with-lease`; never merge `main` into a branch. `git log --first-parent main` then reads one commit per PR, and merged branches stay ancestors of `main`, so `git branch -d` and worktree removal see them as merged
+- Commit subjects: `<type>: <what changed> (#<issue>)` with `feat`, `fix`, `test`, `refactor`, `docs` or `chore`; the work-log commit is `docs(project-notes): log #<issue> <topic>`
+- Design docs live in `docs/plans/` and are committed. Implementation plans are working documents: never commit them
+
+## Project Memory
+
+`docs/project_notes/` keeps what one session learned so the next doesn't relearn it:
+
+- **decisions.md**: ADRs with context and trade-offs. Check it before proposing an architectural change; if a proposal conflicts with an ADR, say so and why the decision should change
+- **bugs.md**: search it for the symptom before debugging, and log each fixed bug's root cause, solution and prevention
+- **key_facts.md**: configuration, internals and gotchas. Check it when debugging, and add what took effort to find out
+- **issues.md**: the work log. Add the entry before opening the PR
+
+When debugging, instrument with logging before attempting a fix, and confirm the fix is actually running.
+
+<!-- dev-workflow:end -->
+
+## Workflow Specifics
+
+- **Gate:** `make check`
+- **Merge policy:** ADR-008 records why the repo merges with merge commits and protects `main`
+- **Worktree setup:** the first `pnpm` command installs `node_modules` (#147). Cargo dependencies come prebuilt from the shared build dir (ADR-006), so the first build compiles only `skriv`
+- **Shared Cargo build dir:** never run `make clean` or `cargo clean` (they wipe it for every checkout), and concurrent Cargo builds wait on its lock. Only one `make dev` can run at a time (Tauri pins port 1420); e2e runs pick a port per checkout and can run in parallel (#145)
+- **Debugging:** `docs/project_notes/key_facts.md` covers the CodeMirror and ProseMark internals. Check that a fix is running in the webview's DevTools, not the terminal
+- **Public repo:** never commit secrets or private notes
 
 ## Formatting & Linting
 
 - **Rust:** `cargo fmt` + `clippy` (config in `src-tauri/rustfmt.toml`)
 - **TypeScript:** ESLint (`eslint.config.js`) + Prettier (`.prettierrc`), managed by pnpm
 - Run `make check` before committing
-
-## Plans
-
-- Design docs live in `docs/plans/` and should be committed
-- **Never commit implementation plans** — they are ephemeral working documents, not permanent artifacts
-
-## Project Memory System
-
-This project maintains institutional knowledge in `docs/project_notes/` for consistency across sessions.
-
-### Memory Files
-
-- **bugs.md** - Bug log with dates, solutions, and prevention notes
-- **decisions.md** - Architectural Decision Records (ADRs) with context and trade-offs
-- **key_facts.md** - Project configuration, CodeMirror/ProseMark internals, debugging tips
-- **issues.md** - Work log with ticket IDs, descriptions, and URLs
-
-### Memory-Aware Protocols
-
-**Before proposing architectural changes:**
-
-- Check `docs/project_notes/decisions.md` for existing decisions
-- Verify the proposed approach doesn't conflict with past choices
-
-**When encountering errors or bugs:**
-
-- Search `docs/project_notes/bugs.md` for similar issues
-- Apply known solutions if found
-- Document new bugs and solutions when resolved
-
-**When debugging:**
-
-- Check `docs/project_notes/key_facts.md` for internals gotchas
-- Always instrument with logging before attempting fixes
-- Verify fixes are running (check webview DevTools, not terminal)
-
-**When completing work on tickets:**
-
-- Log completed work in `docs/project_notes/issues.md`
 
 ## License
 
