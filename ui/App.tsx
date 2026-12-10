@@ -22,6 +22,7 @@ import { useOutlineFit } from "./hooks/useOutlineFit";
 import { usePrefToggle } from "./hooks/usePrefToggle";
 import { useSearch } from "./hooks/useSearch";
 import { useToc } from "./hooks/useToc";
+import { useWheelForward } from "./hooks/useWheelForward";
 import { useWindowClose } from "./hooks/useWindowClose";
 import { useWindowTitle } from "./hooks/useWindowTitle";
 import { autoSavePref, outlineOpenPref } from "./utils/prefs";
@@ -99,6 +100,8 @@ function App() {
   });
   const listWidth = useOutlineFit({ getView, enabled: outlineOpen, viewEpoch });
   const getScroller = useCallback(() => getView()?.scrollDOM ?? null, [getView]);
+  const overlaysRef = useRef<HTMLDivElement>(null);
+  useWheelForward(overlaysRef, getScroller);
 
   const handleSaveAs = useCallback(
     async (markdown?: string): Promise<boolean> => {
@@ -324,20 +327,26 @@ function App() {
               restorePosition={handoff?.position ?? null}
             />
           </div>
-          {outlineOpen && listWidth !== undefined && (
-            <OutlinePanel
-              headings={headings}
-              activeIndex={activeIndex}
-              onHeadingSelect={navigateToHeading}
-              listWidth={listWidth}
-              getScroller={getScroller}
+          {/* What sits over the text, for useWheelForward's listener (#167).
+              A plain block, of no height, so what it holds must be
+              positioned. Not an absolute layer, which would make the
+              document's own wheels wait on the listener, nor display:
+              contents, whose children Chromium leaves out of it. */}
+          <div className="editor-overlays" ref={overlaysRef}>
+            {outlineOpen && listWidth !== undefined && (
+              <OutlinePanel
+                headings={headings}
+                activeIndex={activeIndex}
+                onHeadingSelect={navigateToHeading}
+                listWidth={listWidth}
+              />
+            )}
+            <PanelToggle
+              shortcut="toggle-outline"
+              open={outlineOpen}
+              onToggle={handleToggleOutline}
             />
-          )}
-          <PanelToggle
-            shortcut="toggle-outline"
-            open={outlineOpen}
-            onToggle={handleToggleOutline}
-          />
+          </div>
         </div>
       </div>
     </div>
