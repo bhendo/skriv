@@ -19,7 +19,7 @@ describe("outlineEntries", () => {
   });
 
   it("indents from the highest level the file uses below its title", () => {
-    // issues.md: one #, one ## and many ###. Every ### stays listed.
+    // A log: one #, one ## and many ###. Every ### stays listed.
     expect(shape(headings(1, 2, 3, 3, 3))).toEqual(["H1@0", "H2@1", "H3@1", "H4@1"]);
     // No ## at all: the ### sit flush left
     expect(shape(headings(1, 3, 4))).toEqual(["H1@0", "H2@1"]);
