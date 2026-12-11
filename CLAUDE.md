@@ -18,7 +18,7 @@ Typora-style live-preview markdown editor built with Tauri, React, and CodeMirro
 ```
 src-tauri/          # Rust/Tauri desktop shell (Tauri desktop shell (Rust backend))
 ui/               # React frontend source (was src/)
-docs/plans/       # Design doc and implementation plan
+docs/plans/       # Design docs for designs still in the code
 ```
 
 - `src-tauri/` contains all Rust code, `tauri.conf.json`, and `capabilities/`
