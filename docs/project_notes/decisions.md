@@ -1,5 +1,7 @@
 # Architectural Decisions
 
+Newest first; number each one after the highest. When a later ADR replaces one, leave its text and add that to its heading: `(YYYY-MM-DD, superseded by ADR-NNN)`.
+
 ## Entries
 
 ### ADR-008: Merge pull requests with merge commits; main only changes through PRs (2026-12-04)
@@ -23,7 +25,7 @@
 - `git log --first-parent main` lists one commit per PR, `git revert -m1 <merge>` undoes a whole PR, and `git bisect --first-parent` visits only states that were the tip of `main`
 - Costs: one extra commit per PR; plain `git log` interleaves branch commits by date, and GitHub's commit list for `main` shows them flat
 - As with rebase-merge, the merged result is not tested before it lands when `main` moved after the PR's last CI run; CI's push run on `main` (ADR-006) catches it afterwards
-- Nothing reaches `main` without a PR, project-notes logs and agent work included. Loosening that means editing the ruleset in the repo settings, not adding a bypass
+- Nothing reaches `main` without a PR, project notes and agent work included. Loosening that means editing the ruleset in the repo settings, not adding a bypass
 
 ### ADR-007: App windows never navigate; the page opens links (2026-12-03)
 
@@ -125,7 +127,7 @@
 - Feature differences vs Crepe: no floating toolbar or slash commands (keyboard-first), no structured table editing (preview + raw pipe editing), emphasis toggles produce `_underscore_` style, no Cmd+/ commenting inside mermaid fences
 - `@prosemark/core` is 0.0.x — pin-and-verify on upgrades; the keymap aliases fail loudly via unit test if upstream renames bindings
 
-### ADR-001: Inline source mode via ProseMirror node replacement (2026-03-20)
+### ADR-001: Inline source mode via ProseMirror node replacement (2026-03-20, superseded by ADR-003)
 
 **Context:**
 - Need Typora-style inline syntax toggling: click on bold text, see `**bold**` with editable markers, click away to render
@@ -141,7 +143,7 @@
 - Requires explicit handling for: text input (bypass input rules), backspace at boundaries (exit source mode first), Enter inside the node (#39)
 - appendTransaction timing is tricky — ProseMirror's DOM observer fires selection-only transactions after doc changes that can falsely trigger ENTER
 
-### ADR-002: suppressEnter flag for ENTER timing (2026-03-20)
+### ADR-002: suppressEnter flag for ENTER timing (2026-03-20, superseded by ADR-003)
 
 **Context:**
 - ENTER fires on any selection-only transaction where cursor is adjacent to a supported mark
