@@ -44,7 +44,7 @@ make clean     # Remove build artifacts
 ```
 src-tauri/     Rust/Tauri desktop shell
 ui/            React frontend (CodeMirror live-preview editor)
-docs/plans/    Design document and implementation plan
+docs/plans/    Design docs for designs still in the code
 ```
 
 ## Tech Stack
