@@ -133,10 +133,12 @@ function renderCell(
   source: string,
   cell: TableCellSlot,
   tag: "th" | "td",
-  align: ColumnAlignment
+  align: ColumnAlignment,
+  nowrap: boolean
 ): HTMLTableCellElement {
   const el = document.createElement(tag);
   if (align) el.style.textAlign = align;
+  if (nowrap) el.className = "cm-table-nowrap";
   sourceStart.set(el, cell.from);
   if (cell.node) appendInline(source, cell.node, el);
   return el;
@@ -259,13 +261,18 @@ export function renderTablePreview(source: string): HTMLElement {
   const delimiter = parsed.node.getChild("TableDelimiter");
   const alignments = delimiter ? parseAlignments(source.slice(delimiter.from, delimiter.to)) : [];
 
+  // Only the columns' nowrap flags are read, and they come from character
+  // counts, so any layout does.
+  const { columns } = measureTable(source, parsed, DEFAULT_TABLE_LAYOUT);
+
   const table = document.createElement("table");
   let tbody: HTMLTableSectionElement | null = null;
 
   for (const { header, cells } of parsed.rows) {
     const tr = document.createElement("tr");
+    const tag = header ? "th" : "td";
     cells.forEach((cell, i) => {
-      tr.appendChild(renderCell(source, cell, header ? "th" : "td", alignments[i] ?? null));
+      tr.appendChild(renderCell(source, cell, tag, alignments[i] ?? null, columns[i].nowrap));
     });
 
     if (header) {
@@ -316,58 +323,139 @@ const WRAP_FILL = 0.92;
 // Header cells are bold, which widens glyphs.
 const HEADER_WIDTH_FACTOR = 1.05;
 
-/** Single-line rendered width of an inline node: its walkInline text, with
-    inline code at the monospace advance. */
-function inlineWidth(source: string, node: SyntaxNode, code: boolean, layout: TableLayout): number {
+// The narrowest content column in which .cm-table-nowrap applies (the
+// @container rule in skriv.css), and how many characters of one-line
+// columns fit in it at the default glyph width. Wider glyphs (bold
+// headers, digits, code) can overrun that by a little; the wrapping
+// columns absorb it, and the editor is usually wider than this.
+const NOWRAP_MIN_WIDTH = 640;
+const NOWRAP_CHARS = NOWRAP_MIN_WIDTH / DEFAULT_TABLE_LAYOUT.charWidth;
+const CELL_PADDING_CHARS = CELL_PADDING_X / DEFAULT_TABLE_LAYOUT.charWidth;
+
+/**
+ * Which columns stay on one line, given each column's longest cell in
+ * characters (#178). Auto table layout sizes columns in proportion to
+ * their longest cell, so a label column beside a long one would wrap
+ * while the long one has room to spare. Shortest first, a column keeps to
+ * one line while it fits an equal share of the room the columns before it
+ * left, which keeps the total within NOWRAP_CHARS.
+ */
+function nowrapColumns(chars: number[]): boolean[] {
+  const shortestFirst = chars.map((_, c) => c).sort((a, b) => chars[a] - chars[b]);
+  const nowrap = chars.map(() => false);
+  let room = NOWRAP_CHARS;
+  for (const [taken, c] of shortestFirst.entries()) {
+    const need = chars[c] + CELL_PADDING_CHARS;
+    if (need > room / (chars.length - taken)) break;
+    nowrap[c] = true;
+    room -= need;
+  }
+  return nowrap;
+}
+
+/** What a cell renders: its single-line width and its longest word's width
+    (px), and its length in characters. */
+interface CellSize {
+  width: number;
+  word: number;
+  chars: number;
+}
+
+/** Add an inline node's walkInline text to `size`, with inline code at the
+    monospace advance. */
+function measureInline(
+  source: string,
+  node: SyntaxNode,
+  code: boolean,
+  layout: TableLayout,
+  size: CellSize
+): CellSize {
   const advance = code ? CODE_ADVANCE_EM * layout.fontSize : layout.charWidth;
-  let width = 0;
   walkInline(
     source,
     node,
-    (from, to) => (width += (to - from) * advance),
-    (child) => (width += inlineWidth(source, child, code || child.name === "InlineCode", layout))
+    (from, to) => {
+      size.width += (to - from) * advance;
+      size.chars += to - from;
+      for (const word of source.slice(from, to).split(/\s+/)) {
+        size.word = Math.max(size.word, word.length * advance);
+      }
+    },
+    (child) => measureInline(source, child, code || child.name === "InlineCode", layout, size)
   );
-  return width;
+  return size;
 }
+
+interface TableSizes {
+  /** Each row's cells' single-line widths (px). */
+  rows: number[][];
+  /** Each column's widest cell and longest word (px), its longest cell in
+      characters, and whether it stays on one line (.cm-table-nowrap). */
+  columns: { max: number; word: number; chars: number; nowrap: boolean }[];
+}
+
+/** Measure a table's cells as the preview renders them. The renderer and
+    the height estimator both read columns from this, so they agree on
+    which ones stay on one line. */
+function measureTable(source: string, table: ParsedTable, layout: TableLayout): TableSizes {
+  const columns = (table.rows[0]?.cells ?? []).map(() => ({
+    max: 0,
+    word: 0,
+    chars: 0,
+    nowrap: false,
+  }));
+  const rows = table.rows.map(({ header, cells }) =>
+    cells.map(({ node }, c) => {
+      if (!node) return 0;
+      const size = measureInline(source, node, false, layout, { width: 0, word: 0, chars: 0 });
+      const factor = header ? HEADER_WIDTH_FACTOR : 1;
+      const width = size.width * factor;
+      const column = columns[c];
+      column.max = Math.max(column.max, width);
+      column.word = Math.max(column.word, size.word * factor);
+      column.chars = Math.max(column.chars, size.chars);
+      return width;
+    })
+  );
+  nowrapColumns(columns.map((column) => column.chars)).forEach(
+    (nowrap, c) => (columns[c].nowrap = nowrap)
+  );
+  return { rows, columns };
+}
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /**
  * Estimate a table preview's rendered height from its source, for
  * CodeMirror's height map before the widget is drawn (#104). Models the
- * browser's auto table layout: each column gets its min-content width
- * (about one character, since cells break words anywhere) plus a share of
- * the remaining width proportional to its single-line content width; each
- * row is as many lines tall as its most-wrapped cell.
+ * browser's auto table layout: a table whose cells all fit on one line
+ * gets them; otherwise each column gets its min-content width (its longest
+ * word, or its widest cell when it stays on one line) plus a share of the
+ * remaining width proportional to what it still lacks. Each row is as many
+ * lines tall as its most-wrapped cell.
  */
 export function estimateTableHeight(source: string, layout: TableLayout): number {
   const rootPadding = ROOT_PADDING_EM * layout.fontSize;
   const table = parseTable(source);
   if (!table) return rootPadding + source.split("\n").length * layout.lineHeight;
 
-  const rows = table.rows.map(({ header, cells }) =>
-    cells.map(({ node }) =>
-      node ? inlineWidth(source, node, false, layout) * (header ? HEADER_WIDTH_FACTOR : 1) : 0
-    )
-  );
-  const columns = Math.max(1, rows[0]?.length ?? 0); // rows share the header's width
-  const content = new Array<number>(columns).fill(0);
-  for (const cells of rows) cells.forEach((w, c) => (content[c] = Math.max(content[c], w)));
-  const total = content.reduce((a, b) => a + b, 0);
-  const minimum = layout.charWidth;
-  const available = Math.max(
-    columns * minimum,
-    layout.width - columns * CELL_PADDING_X - (columns + 1) * BORDER
-  );
-  const widths = content.map((w) =>
-    total <= available
-      ? (w * available) / (total || 1)
-      : minimum + ((available - columns * minimum) * w) / total
-  );
+  const { rows, columns } = measureTable(source, table, layout);
+  const count = columns.length;
+  const available = layout.width - count * CELL_PADDING_X - (count + 1) * BORDER;
+  const oneLine = layout.width >= NOWRAP_MIN_WIDTH;
+  const min = columns.map(({ max, word, nowrap }) => (nowrap && oneLine ? max : word));
+  const lacking = columns.map(({ max }, c) => max - min[c]);
+  // Width left once every column has its minimum. Below zero, the table is
+  // wider than the editor and scrolls.
+  const spare = Math.max(0, available - sum(min));
+  const share = Math.min(1, spare / (sum(lacking) || 1));
+  const widths = min.map((width, c) => width + share * lacking[c]);
 
   let height = rootPadding + BORDER;
   for (const cells of rows) {
     const lines = Math.max(
       1,
-      ...cells.map((w, c) => (w > 0 ? Math.ceil(w / (widths[c] * WRAP_FILL)) : 1))
+      ...cells.map((w, c) => (w <= widths[c] ? 1 : Math.ceil(w / (widths[c] * WRAP_FILL))))
     );
     height += CELL_PADDING_Y + BORDER + lines * layout.lineHeight;
   }
@@ -417,6 +505,15 @@ const layoutTracker = ViewPlugin.define((view) => {
   return { destroy: () => observer.disconnect() };
 });
 
+/** Whether a pointer event on a table preview landed on its horizontal
+    scrollbar, which sits below the content when it takes up room (an
+    overlay scrollbar doesn't, and isn't told apart from the table). */
+function onTableScrollbar(dom: HTMLElement, event: MouseEvent): boolean {
+  if (event.target !== dom) return false;
+  const scrollbar = dom.offsetHeight - dom.clientHeight;
+  return scrollbar > 0 && event.clientY >= dom.getBoundingClientRect().bottom - scrollbar;
+}
+
 class TableWidget extends WidgetType {
   private estimate?: number;
 
@@ -440,6 +537,7 @@ class TableWidget extends WidgetType {
     // Clicking the preview moves the cursor to the clicked spot in the
     // table source, which unfolds the widget back to editable pipe syntax.
     dom.addEventListener("mousedown", (e) => {
+      if (onTableScrollbar(dom, e)) return;
       e.preventDefault();
       const link =
         e.target instanceof Element ? e.target.closest<HTMLElement>("[data-href]") : null;

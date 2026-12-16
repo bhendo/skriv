@@ -195,6 +195,19 @@ body,
 .live-preview-editor .cm-table-preview {
   cursor: text;
   padding: 0.8em 0;
+  /* A table whose columns can't shrink to the editor's width scrolls here,
+     inside its own block (#178). */
+  overflow-x: auto;
+  container-type: inline-size;
+  /* Cells wrap between words only. CodeMirror's line wrapping sets
+     .cm-content to break anywhere and keep spaces, and widgets inherit it;
+     with that, a column's min-content width is one character, and auto
+     table layout shrinks a short column to it beside a long one (#178).
+     Don't bring back word-break or overflow-wrap: anywhere on cells or
+     their code. */
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .live-preview-editor .cm-table-preview table {
@@ -203,15 +216,21 @@ body,
   margin: 0;
 }
 
-/* Box sizes here are mirrored by estimateTableHeight's constants in
+/* Box sizes and wrapping here are mirrored by estimateTableHeight in
    ui/live-preview/tables.ts (#104); keep them in sync. */
 .live-preview-editor .cm-table-preview th,
 .live-preview-editor .cm-table-preview td {
   border: 1px solid var(--skriv-color-outline);
   padding: 8px 12px;
   text-align: left;
-  overflow-wrap: break-word;
-  word-break: break-word;
+}
+
+/* Columns short enough to stay on one line (nowrapColumns in tables.ts),
+   unless the editor is too narrow to promise them the room. */
+@container (min-width: 640px) {
+  .live-preview-editor .cm-table-nowrap {
+    white-space: nowrap;
+  }
 }
 
 .live-preview-editor .cm-table-preview th {
@@ -225,7 +244,6 @@ body,
   padding: 0.15em 0.4em;
   font-size: var(--skriv-code-font-size);
   font-family: var(--skriv-font-mono);
-  word-break: break-all;
 }
 
 .live-preview-editor .cm-table-link {
