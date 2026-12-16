@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   renderTablePreview,
   parseAlignments,
@@ -6,6 +8,10 @@ import {
   estimateTableHeight,
   DEFAULT_TABLE_LAYOUT,
 } from "../../live-preview/tables";
+
+const css = readFileSync(join(import.meta.dirname, "../../theme/skriv.css"), "utf8");
+
+const words = (n: number) => Array.from({ length: n }, (_, k) => `w${k}`).join(" ");
 
 describe("parseAlignments", () => {
   it("maps delimiter cells to alignments", () => {
@@ -55,6 +61,45 @@ describe("renderTablePreview", () => {
     expect(link?.textContent).toBe("t");
     // No real anchor — a href would navigate the webview away
     expect(ths[4].querySelector("a")).toBeNull();
+  });
+
+  // Whether each column's header and body cells are marked to stay on one line.
+  const nowrapCells = (dom: HTMLElement) =>
+    [...dom.querySelectorAll("tr")].map((tr) =>
+      [...tr.children].map((c) => c.classList.contains("cm-table-nowrap"))
+    );
+  const prose = words(60);
+
+  it("keeps a short column on one line beside a long one (#178)", () => {
+    const dom = renderTablePreview(
+      `|  | CC |\n| --- | --- |\n| Run window (UTC) | \`code\` |\n| Notes | ${prose} |`
+    );
+    expect(nowrapCells(dom)).toEqual([
+      [true, false],
+      [true, false],
+      [true, false],
+    ]);
+  });
+
+  it("measures a one-line column by what it renders, not its source", () => {
+    const link = `[label](https://example.test/${"x".repeat(200)})`;
+    const dom = renderTablePreview(`| a | b |\n| --- | --- |\n| ${link} | ${prose} |`);
+    expect(nowrapCells(dom)[1]).toEqual([true, false]);
+  });
+
+  it("lets columns wrap once there are too many to promise each a line", () => {
+    const cells = Array.from({ length: 8 }, (_, k) => `twelve chars${k}`);
+    const dom = renderTablePreview(
+      `| ${cells.join(" | ")} |\n| ${cells.map(() => "---").join(" | ")} |`
+    );
+    expect(nowrapCells(dom)[0]).toEqual(cells.map(() => false));
+  });
+
+  it("keeps the shortest columns on one line when not all can be", () => {
+    const dom = renderTablePreview(
+      `| ID | When | Detail |\n| --- | --- | --- |\n| 7 | 2026-11-11 11:29:31 → 2026-11-12 12:37:47 | ${prose} |`
+    );
+    expect(nowrapCells(dom)[1]).toEqual([true, false, false]);
   });
 
   // Each row's cell texts, header first.
@@ -248,20 +293,48 @@ describe("estimateTableHeight", () => {
   const layout = DEFAULT_TABLE_LAYOUT;
   const table = (cells: string[]) =>
     `| ID | Detail |\n| --- | --- |\n${cells.map((c, i) => `| R${i} | ${c} |`).join("\n")}`;
-  const words = (n: number) => Array.from({ length: n }, (_, k) => `w${k}`).join(" ");
+
+  // Height of a table whose rows add up to `lines` lines of text: 0.8em
+  // root padding twice, the outer border, then per row 8px cell padding
+  // twice and a border, and 27.2px per line.
+  const heightOf = (rows: number, lines: number) =>
+    Math.round(1.6 * 16 + 1 + rows * 17 + lines * layout.lineHeight);
 
   it("estimates an unwrapped table as its padding plus one line per row", () => {
-    // 0.8em root padding twice, outer border, then per row: 8px cell
-    // padding twice, a border, and one 27.2px line.
-    expect(estimateTableHeight("| A | B |\n| --- | --- |\n| a | b |", layout)).toBe(
-      Math.round(1.6 * 16 + 1 + 2 * (16 + 1 + 27.2))
-    );
+    expect(estimateTableHeight("| A | B |\n| --- | --- |\n| a | b |", layout)).toBe(heightOf(2, 2));
   });
 
   it("adds a line per wrap of the widest cell in a row", () => {
     const short = estimateTableHeight(table(["short"]), layout);
     const long = estimateTableHeight(table([`\`${words(200)}\``]), layout);
     expect(long - short).toBeGreaterThanOrEqual(5 * layout.lineHeight);
+  });
+
+  const labelled = `| K | V |\n| --- | --- |\n| aaaa bbbb cccc dddd | short |\n| x | ${words(40)} |`;
+
+  it("gives a short column its one line and the long one the rest (#178)", () => {
+    // Header and label rows take a line each; the long cell wraps to two
+    // in what the 19-character label column leaves.
+    expect(estimateTableHeight(labelled, layout)).toBe(heightOf(3, 1 + 1 + 2));
+  });
+
+  it("stops keeping short columns on one line where the stylesheet does", () => {
+    // The @container rule for .cm-table-nowrap and the estimator must flip
+    // at the same editor width. Under it, the label column shrinks toward
+    // its longest word and wraps.
+    const [, minWidth] = /@container \(min-width: (\d+)px\)/.exec(css)!;
+    const width = Number(minWidth);
+    expect(estimateTableHeight(labelled, { ...layout, width })).toBe(heightOf(3, 1 + 1 + 3));
+    expect(estimateTableHeight(labelled, { ...layout, width: width - 1 })).toBe(
+      heightOf(3, 1 + 3 + 3)
+    );
+  });
+
+  it("never wraps inside a word: a table of unbreakable cells scrolls instead", () => {
+    const token = "x".repeat(300);
+    expect(estimateTableHeight(`| a | b |\n| --- | --- |\n| ${token} | ${token} |`, layout)).toBe(
+      heightOf(2, 2)
+    );
   });
 
   it("wraps more in a narrower content column", () => {
@@ -291,8 +364,8 @@ describe("estimateTableHeight", () => {
   });
 
   it("measures an autolink's URL, which the preview shows", () => {
-    const url = `<https://${"x".repeat(400)}.test>`;
-    expect(estimateTableHeight(table([url]), layout)).toBeGreaterThan(
+    const urls = Array.from({ length: 40 }, (_, k) => `<https://x${k}.test>`).join(" ");
+    expect(estimateTableHeight(table([urls]), layout)).toBeGreaterThan(
       estimateTableHeight(table(["x"]), layout) + layout.lineHeight
     );
   });
