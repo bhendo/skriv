@@ -78,6 +78,11 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     )
     .build(handle)?;
     let open = accel(MenuItemBuilder::with_id("open", "Open…"), "CmdOrCtrl+O").build(handle)?;
+    let open_s3 = accel(
+        MenuItemBuilder::with_id("open-s3", "Open from S3…"),
+        "CmdOrCtrl+Shift+O",
+    )
+    .build(handle)?;
     let save = accel(MenuItemBuilder::with_id("save", "Save"), "CmdOrCtrl+S").build(handle)?;
     let save_as = accel(
         MenuItemBuilder::with_id("save-as", "Save As…"),
@@ -94,6 +99,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     let file_menu = SubmenuBuilder::new(handle, "File")
         .item(&new_window)
         .item(&open)
+        .item(&open_s3)
         .separator()
         .item(&save)
         .item(&save_as)
@@ -188,6 +194,7 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
         }
         "quit" => crate::request_quit(app),
         "open" => emit_to_focused(app, "menu-open"),
+        "open-s3" => emit_to_focused(app, "menu-open-s3"),
         "save" => emit_to_focused(app, "menu-save"),
         "save-as" => emit_to_focused(app, "menu-save-as"),
         // muda auto-toggles the checkbox on click; the frontend flips the

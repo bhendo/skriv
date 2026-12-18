@@ -8,7 +8,7 @@ Typora-style live-preview markdown editor built with Tauri, React, and CodeMirro
 - **React 19** with TypeScript — frontend
 - **CodeMirror 6 + ProseMark** (`@prosemark/core`) — live-preview editor: the document is the markdown source; syntax marks hide/fold via decorations when the cursor is outside (Obsidian Live Preview model)
 - **Vite** — frontend build tool
-- **Rust stable** — backend (notify v8, tauri-plugin-dialog)
+- **Rust stable** — backend (notify v8, tauri-plugin-dialog, aws-sdk-s3)
 - **Shared Cargo build dir** — `src-tauri/.cargo/config.toml` sets `build-dir` so every worktree reuses compiled dependencies (ADR-006)
 - **pnpm** — fast, disk-efficient package manager (content-addressable store, hard-linked `node_modules`). `pnpm-workspace.yaml` sets `verifyDepsBeforeRun: install`, so any `pnpm` command reinstalls stale `node_modules` first (#147)
 - **mise** — dev dependency management (Node, Rust, pnpm channels in `.mise.toml`; they float on `lts`/`latest`/`stable`, and CI tracks the same channels)
@@ -29,6 +29,7 @@ docs/plans/       # Design docs for designs still in the code
 
 - **CodeMirror 6 live preview, not a rich-text tree** (ADR-003 in `docs/project_notes/decisions.md`) — the buffer IS the markdown source, so Typora-style syntax reveal is decoration removal, saves are lossless, and there is no WYSIWYG↔source serialization. The previous Milkdown/ProseMirror editor was removed in #68; custom fold widgets (mermaid, tables) live in `ui/live-preview/`, the editor-agnostic mermaid core in `ui/mermaid/`
 - **ValidatedPath** (`src-tauri/src/validated_path.rs`) — all file I/O commands validate and canonicalize paths, restricting to `.md`/`.markdown` files only
+- **Documents can live in S3** (ADR-009) — a window's document is a `DocId` (`src-tauri/src/doc_id.rs`): a local path or `s3://bucket/key.md`. S3 documents are read-only for now (#181), opened through File › Open from S3…, and polled for changes
 - **Dynamic asset scoping** (`src-tauri/src/scope.rs`) — asset protocol scope starts empty; the parent directory of each opened file is added non-recursively (ADR-005 removed the former sensitive-dir blocklist)
 - **Windows never navigate** (ADR-007) — `src-tauri/src/navigation.rs` cancels any navigation off the app's own page and every `window.open`; the page opens links itself on Mod-click via `openExternalUrl`
 - **File I/O off the main thread** (#119) — commands that touch the disk run their work through `blocking_io()` in `src-tauri/src/commands.rs`; `useFile` issues a window's document commands one at a time, since the backend no longer orders them

@@ -73,3 +73,10 @@ serde_json — MIT OR Apache-2.0
 
 notify — CC0-1.0
   https://github.com/notify-rs/notify
+
+aws-config, aws-sdk-s3 — Apache-2.0
+  https://github.com/awslabs/aws-sdk-rust
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+tokio — MIT
+  https://github.com/tokio-rs/tokio

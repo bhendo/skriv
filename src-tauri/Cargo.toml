@@ -26,6 +26,15 @@ tauri-plugin-dialog = "2.6.0"
 tauri-plugin-clipboard-manager = "2.3.2"
 notify = "8"
 tauri-plugin-single-instance = "2"
+# S3 documents (#180). aws-config's defaults keep SSO and credential_process
+# sources; aws-sdk-s3 drops sigv4a (multi-region access points only).
+aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-sdk-s3 = { version = "1", default-features = false, features = [
+    "behavior-version-latest",
+    "default-https-client",
+    "rt-tokio",
+] }
+tokio = { version = "1", features = ["time"] }
 
 # Title-bar proxy icon (NSWindow representedFilename); already in Tauri's
 # macOS dependency tree, declared here for direct use in platform.rs.
@@ -45,3 +54,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 tempfile = "3"
+aws-sdk-s3 = { version = "1", default-features = false, features = ["test-util"] }
+aws-smithy-mocks = "0.3"
+tokio = { version = "1", features = ["macros", "rt"] }

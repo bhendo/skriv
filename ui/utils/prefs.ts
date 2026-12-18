@@ -7,24 +7,37 @@ export interface BoolPref {
   store(value: boolean): void;
 }
 
-/** A preference stored as "1" or "0"; no value, or any other, reads as `fallback`. */
-export function boolPref(key: string, fallback: boolean): BoolPref {
+/** A preference stored as a string; `fallback` when unset or unreadable. */
+export function stringPref(key: string, fallback: string) {
   return {
-    load() {
+    load(): string {
       try {
-        const value = localStorage.getItem(key);
-        return value === "1" ? true : value === "0" ? false : fallback;
+        return localStorage.getItem(key) ?? fallback;
       } catch {
         // localStorage can throw in locked-down webviews; fail toward the default.
         return fallback;
       }
     },
-    store(value) {
+    store(value: string) {
       try {
-        localStorage.setItem(key, value ? "1" : "0");
+        localStorage.setItem(key, value);
       } catch {
-        // Nothing to do: the toggle simply won't persist.
+        // Nothing to do: the value simply won't persist.
       }
+    },
+  };
+}
+
+/** A preference stored as "1" or "0"; no value, or any other, reads as `fallback`. */
+export function boolPref(key: string, fallback: boolean): BoolPref {
+  const stored = stringPref(key, "");
+  return {
+    load() {
+      const value = stored.load();
+      return value === "1" ? true : value === "0" ? false : fallback;
+    },
+    store(value) {
+      stored.store(value ? "1" : "0");
     },
   };
 }
@@ -42,3 +55,6 @@ export const autoSavePref = boolPref("skriv:auto-save", true);
  */
 export const filesOpenPref = boolPref("skriv:files-open", false);
 export const outlineOpenPref = boolPref("skriv:outline-open", true);
+
+/** Where Open from S3 last browsed (#180); "" is the bucket list. */
+export const s3LocationPref = stringPref("skriv:s3-location", "");

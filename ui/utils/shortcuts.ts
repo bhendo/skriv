@@ -56,6 +56,14 @@ const REGISTRY = [
     menu: "event",
   },
   {
+    // In-app browser for markdown in S3 (#180); the system dialog can't reach it.
+    id: "open-s3",
+    group: "File",
+    label: "Open from S3…",
+    chord: "CmdOrCtrl+Shift+O",
+    menu: "event",
+  },
+  {
     id: "save",
     group: "File",
     label: "Save",

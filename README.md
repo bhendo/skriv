@@ -11,6 +11,7 @@ A Typora-style live-preview markdown editor for macOS, built with Tauri, React, 
 - **Raw source mode** — `Cmd+/` (View ▸ Toggle Source Mode) toggles a plain CodeMirror view with line numbers
 - **In-place file editing** — open a `.md` file, edit it, save back to disk
 - **File watching** — detects external changes and prompts to reload
+- **Markdown in S3** — `Cmd+Shift+O` (File ▸ Open from S3…) browses buckets with your AWS credentials (pick a profile; SSO works) and opens `.md` objects read-only; Save As makes an editable local copy
 - **Keyboard shortcuts** — `Cmd+S` save, `Cmd+Shift+S` save as, `Cmd+O` open, `Cmd+F` search, `Cmd+B/I/E/K` formatting; Help ▸ Keyboard Shortcuts lists them all
 
 ## Prerequisites
