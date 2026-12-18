@@ -653,11 +653,7 @@ body,
   overflow-y: auto;
 }
 
-.s3-folder {
-  color: var(--skriv-color-primary);
-}
-
-.s3-error {
+.sidebar-error {
   padding: 4px 8px;
   color: var(--skriv-color-error);
   white-space: pre-wrap;
@@ -730,6 +726,30 @@ body,
   margin-bottom: 16px;
 }
 
+/* A section's title, and beside the browsed folder's the way back to the
+   open file's folder (#183) */
+.sidebar-section-head {
+  display: flex;
+  align-items: center;
+  /* The button's height, so the rows don't move when it appears */
+  min-height: 22px;
+  margin-bottom: 4px;
+}
+
+/* An .icon-btn, sized to the title's row */
+.sidebar-back {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+.sidebar-section-head .sidebar-section-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 .sidebar-section-title {
   margin: 0 0 4px;
   padding: 4px 8px;
@@ -761,6 +781,11 @@ body,
 
 .sidebar-item:hover {
   background: var(--skriv-color-surface-low);
+}
+
+/* A folder row (and Up), in the Files panel and the Open from S3 list */
+.sidebar-folder {
+  color: var(--skriv-color-primary);
 }
 
 .sidebar-item.active {

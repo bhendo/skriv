@@ -1,5 +1,6 @@
 mod commands;
 mod doc_id;
+mod folder;
 mod menu;
 mod navigation;
 mod platform;
@@ -135,9 +136,9 @@ pub fn run() {
             commands::create_window,
             commands::close_window,
             commands::focus_existing_window,
-            commands::list_markdown_files,
+            commands::list_document_folder,
             commands::get_recent_files,
-            commands::list_s3_folder,
+            commands::list_folder,
             commands::list_s3_buckets,
             commands::list_aws_profiles,
             commands::set_aws_profile,

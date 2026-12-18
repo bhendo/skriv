@@ -5,8 +5,8 @@
 //! Finder never sees the shell's `AWS_PROFILE`. S3 calls are async on
 //! Tauri's tokio runtime rather than going through `blocking_io`.
 
-use crate::commands::DirEntryInfo;
 use crate::doc_id::{S3Folder, S3Uri};
+use crate::folder::{DirEntryInfo, FolderListing};
 use aws_config::environment::region::EnvironmentVariableRegionProvider;
 use aws_config::meta::region::RegionProviderChain;
 use aws_config::profile::ProfileFileRegionProvider;
@@ -234,16 +234,8 @@ async fn head_etag(client: &Client, uri: &S3Uri) -> Result<Option<String>, Strin
     Ok(out.e_tag().map(str::to_owned))
 }
 
-/// What a folder holds: its sub-folders and markdown objects.
-#[derive(Debug, serde::Serialize)]
-pub struct FolderListing {
-    pub folders: Vec<DirEntryInfo>,
-    pub files: Vec<DirEntryInfo>,
-    /// The folder holds more than MAX_LIST_PAGES pages: the lists are incomplete.
-    pub truncated: bool,
-}
-
-/// List `folder` one level deep (`/` delimited).
+/// List `folder` one level deep (`/` delimited). A folder of more than
+/// MAX_LIST_PAGES pages comes back `truncated`.
 pub async fn list_folder(client: &Client, folder: &S3Folder) -> Result<FolderListing, String> {
     let mut pages = client
         .list_objects_v2()
@@ -258,13 +250,8 @@ pub async fn list_folder(client: &Client, folder: &S3Folder) -> Result<FolderLis
         let Some(page) = pages.next().await else {
             break;
         };
-        let page = page.map_err(|e| {
-            format!(
-                "Failed to list '{}': {}",
-                folder.location_of(&folder.prefix),
-                describe(&e)
-            )
-        })?;
+        let page =
+            page.map_err(|e| format!("Failed to list '{}': {}", folder.location(), describe(&e)))?;
         truncated = page.is_truncated() == Some(true);
         prefixes.extend(
             page.common_prefixes()
@@ -295,7 +282,7 @@ fn folder_listing(
         name: name.to_owned(),
         path: folder.location_of(&key),
     };
-    let mut folders: Vec<DirEntryInfo> = prefixes
+    let folders: Vec<DirEntryInfo> = prefixes
         .into_iter()
         .filter_map(|p| {
             let name = p
@@ -306,7 +293,7 @@ fn folder_listing(
             (!name.is_empty()).then(|| entry(p, &name))
         })
         .collect();
-    let mut files: Vec<DirEntryInfo> = keys
+    let files: Vec<DirEntryInfo> = keys
         .into_iter()
         .filter(|k| crate::validated_path::has_markdown_extension(Path::new(k)))
         .filter_map(|k| {
@@ -314,13 +301,15 @@ fn folder_listing(
             Some(entry(k, &name))
         })
         .collect();
-    folders.sort_by_cached_key(|f| f.name.to_lowercase());
-    files.sort_by_cached_key(|f| f.name.to_lowercase());
     FolderListing {
+        location: folder.location(),
+        name: folder.name().to_owned(),
+        parent: folder.parent().map(|above| above.location()),
         folders,
         files,
         truncated,
     }
+    .sorted()
 }
 
 /// The buckets the credentials may list, or None when they may not
@@ -636,6 +625,20 @@ mod tests {
         assert_eq!(names(&listing.folders), vec!["b", "Docs"]);
         assert_eq!(names(&listing.files), vec!["y.md"]);
         assert!(listing.truncated);
+    }
+
+    // The Files panel goes up through `parent`, and stops where it is None.
+    #[test]
+    fn folder_listing_names_the_folder_and_the_one_above() {
+        let nested = folder_listing(&folder("a/b/"), vec![], vec![], false);
+        assert_eq!(nested.location, "s3://bucket/a/b/");
+        assert_eq!(nested.name, "b");
+        assert_eq!(nested.parent.as_deref(), Some("s3://bucket/a/"));
+
+        let root = folder_listing(&folder(""), vec![], vec![], false);
+        assert_eq!(root.location, "s3://bucket/");
+        assert_eq!(root.name, "bucket");
+        assert_eq!(root.parent, None);
     }
 
     #[tokio::test]

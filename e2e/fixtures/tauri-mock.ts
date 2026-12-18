@@ -50,23 +50,28 @@ export interface TauriMockConfig {
   writeShouldSucceed?: boolean;
   /** Response for clipboard readText — default: "" (empty clipboard) */
   clipboardText?: string;
-  /** Response for list_markdown_files — default: [] */
-  folderFiles?: Array<{ name: string; path: string }>;
+  /**
+   * What folders hold, by location: a local directory (`/notes`) or an S3
+   * folder (`s3://bucket/prefix/`). list_document_folder and list_folder
+   * answer from it — default: every folder is empty
+   */
+  folders?: Record<string, MockFolder>;
   /** Response for get_recent_files — default: [] */
   recentFiles?: string[];
   /** Button label returned by plugin:dialog|message — default: "Ok" */
   messageResponse?: string;
   /** Response for list_s3_buckets; null when the profile may not list them — default: [] */
   s3Buckets?: string[] | null;
-  /** list_s3_folder responses by location (`s3://bucket/prefix/`) — default: empty */
-  s3Folders?: Record<string, MockS3Listing>;
 }
 
-/** One level of a bucket, as list_s3_folder returns it. */
-export interface MockS3Listing {
-  folders: Array<{ name: string; path: string }>;
-  files: Array<{ name: string; path: string }>;
-  truncated: boolean;
+/**
+ * One level of a folder. The mock adds the location, name and parent the
+ * backend returns with it, derived from the location.
+ */
+export interface MockFolder {
+  folders?: Array<{ name: string; path: string }>;
+  files?: Array<{ name: string; path: string }>;
+  truncated?: boolean;
 }
 
 const DEFAULT_CONFIG: Required<TauriMockConfig> = {
@@ -75,11 +80,10 @@ const DEFAULT_CONFIG: Required<TauriMockConfig> = {
   fileContents: {},
   writeShouldSucceed: true,
   clipboardText: "",
-  folderFiles: [],
+  folders: {},
   recentFiles: [],
   messageResponse: "Ok",
   s3Buckets: [],
-  s3Folders: {},
 };
 
 /**
@@ -132,6 +136,38 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
       callbacks.delete(id);
     }
 
+    // --- Folders, named as the backend names them ---
+    /** The folder a document sits in. */
+    function folderOf(doc: string): string {
+      const cut = doc.lastIndexOf("/");
+      if (doc.startsWith("s3://")) return doc.slice(0, cut + 1);
+      return cut > 0 ? doc.slice(0, cut) : "/";
+    }
+
+    /** The folder above: none above the disk root or a bucket's root. */
+    function parentOf(location: string): string | null {
+      if (location.startsWith("s3://")) {
+        const rest = location.slice("s3://".length).replace(/\/$/, "");
+        const cut = rest.lastIndexOf("/");
+        return cut < 0 ? null : `s3://${rest.slice(0, cut + 1)}`;
+      }
+      if (location === "/") return null;
+      return location.slice(0, location.lastIndexOf("/")) || "/";
+    }
+
+    function listFolder(location: string) {
+      const folder = cfg.folders[location] ?? {};
+      const segments = location.replace(/^s3:\/\//, "").split("/");
+      return {
+        location,
+        name: segments.filter(Boolean).pop() ?? location,
+        parent: parentOf(location),
+        folders: folder.folders ?? [],
+        files: folder.files ?? [],
+        truncated: folder.truncated ?? false,
+      };
+    }
+
     // --- Invoke handler ---
     async function invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
       // Plugin commands need a permission, as in the app.
@@ -153,8 +189,11 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
           return files[path] ?? cfg.fileContent;
         }
 
-        case "list_markdown_files":
-          return cfg.folderFiles;
+        case "list_document_folder":
+          return listFolder(folderOf(args?.path as string));
+
+        case "list_folder":
+          return listFolder(args?.location as string);
 
         case "get_recent_files":
           return cfg.recentFiles;
@@ -164,11 +203,6 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
 
         case "list_s3_buckets":
           return cfg.s3Buckets;
-
-        case "list_s3_folder":
-          return (
-            cfg.s3Folders[args?.location as string] ?? { folders: [], files: [], truncated: false }
-          );
 
         case "list_aws_profiles":
           return { profiles: [], selected: null };

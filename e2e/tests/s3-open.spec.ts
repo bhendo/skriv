@@ -19,20 +19,11 @@ const TEAM_FILES = [
 
 const S3: TauriMockConfig = {
   s3Buckets: ["notes-bucket"],
-  s3Folders: {
-    "s3://notes-bucket/": {
-      folders: [{ name: "team", path: "s3://notes-bucket/team/" }],
-      files: [],
-      truncated: false,
-    },
-    "s3://notes-bucket/team/": {
-      folders: [],
-      files: TEAM_FILES,
-      truncated: false,
-    },
+  folders: {
+    "s3://notes-bucket/": { folders: [{ name: "team", path: "s3://notes-bucket/team/" }] },
+    "s3://notes-bucket/team/": { files: TEAM_FILES },
   },
   fileContents: { [PLAN]: "# Plan\n\nShip it.\n" },
-  folderFiles: TEAM_FILES,
 };
 
 test.describe("Open from S3", () => {
@@ -71,6 +62,19 @@ test.describe("Open from S3", () => {
       const sidebar = page.locator(".sidebar");
       await expect(sidebar.getByRole("heading", { name: "team" })).toBeVisible();
       await expect(sidebar.getByRole("button", { name: "ideas.md" })).toBeVisible();
+      await expect(sidebar.getByRole("button", { name: "plan.md" })).toHaveClass(/active/);
+    });
+
+    // #183: the bucket list and the profile stay in Open from S3.
+    test("browses up to the bucket's root in the Files panel, and no further", async ({ page }) => {
+      await openFiles(page);
+      const sidebar = page.locator(".sidebar");
+
+      await sidebar.getByRole("button", { name: "↑ Up" }).click();
+      await expect(sidebar.getByRole("heading", { name: "notes-bucket" })).toBeVisible();
+      await expect(sidebar.getByRole("button", { name: "↑ Up" })).toHaveCount(0);
+
+      await sidebar.getByRole("button", { name: "team/" }).click();
       await expect(sidebar.getByRole("button", { name: "plan.md" })).toHaveClass(/active/);
     });
 

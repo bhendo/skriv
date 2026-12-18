@@ -1,5 +1,6 @@
 use crate::doc_id::{DocId, S3Folder, S3Uri};
-use crate::s3::{FolderListing, S3Clients};
+use crate::folder::FolderListing;
+use crate::s3::S3Clients;
 use crate::validated_path::ValidatedPath;
 use crate::window_manager::{focus_window_for_doc, DocWatch, WindowManager};
 use tauri::Manager;
@@ -199,28 +200,37 @@ pub async fn focus_existing_window(path: String, window: tauri::Window) -> Resul
     )
 }
 
-#[derive(Debug, serde::Serialize)]
-pub struct DirEntryInfo {
-    pub name: String,
-    pub path: String,
-}
-
-/// List the markdown files in the directory containing `path` (the currently
-/// open file), or for an S3 object the files under its key's prefix.
-/// Non-recursive; sorted case-insensitively by name.
+/// The folder that holds the document at `path`, where the Files panel
+/// starts: the file's directory, or for an S3 object the prefix its key sits
+/// under.
 #[tauri::command]
-pub async fn list_markdown_files(
+pub async fn list_document_folder(
     path: String,
     app_handle: tauri::AppHandle,
-) -> Result<Vec<DirEntryInfo>, String> {
+) -> Result<FolderListing, String> {
     if let Some(uri) = S3Uri::from_doc(&path)? {
-        let listing = list_folder(&app_handle, uri.folder()).await?;
-        return Ok(listing.files);
+        return s3_folder(&app_handle, uri.folder()).await;
     }
-    blocking_io(move || markdown_files_beside(&path)).await
+    blocking_io(move || crate::folder::list_beside(&path)).await
 }
 
-async fn list_folder(
+/// One level of the folder at `location`, a local directory or an
+/// `s3://bucket/prefix/`: its sub-folders and markdown files. The Files panel
+/// and the Open from S3 browser move from folder to folder through this
+/// (#183). It takes any folder the user can read (ADR-010), reads names
+/// only, and adds nothing to the asset scope.
+#[tauri::command]
+pub async fn list_folder(
+    location: String,
+    app_handle: tauri::AppHandle,
+) -> Result<FolderListing, String> {
+    if crate::doc_id::is_s3(&location) {
+        return s3_folder(&app_handle, S3Folder::parse(&location)?).await;
+    }
+    blocking_io(move || crate::folder::list_local(&location)).await
+}
+
+async fn s3_folder(
     app_handle: &tauri::AppHandle,
     folder: S3Folder,
 ) -> Result<FolderListing, String> {
@@ -229,16 +239,6 @@ async fn list_folder(
         .for_bucket(&folder.bucket)
         .await?;
     crate::s3::list_folder(&client, &folder).await
-}
-
-/// The sub-folders and markdown files at an `s3://bucket/prefix/` location,
-/// for the Open from S3 browser.
-#[tauri::command]
-pub async fn list_s3_folder(
-    location: String,
-    app_handle: tauri::AppHandle,
-) -> Result<FolderListing, String> {
-    list_folder(&app_handle, S3Folder::parse(&location)?).await
 }
 
 /// The buckets the current profile may list; None when it may not.
@@ -270,38 +270,6 @@ pub async fn set_aws_profile(
     app_handle: tauri::AppHandle,
 ) -> Result<(), String> {
     blocking_io(move || app_handle.state::<S3Clients>().set_profile(profile)).await
-}
-
-fn markdown_files_beside(path: &str) -> Result<Vec<DirEntryInfo>, String> {
-    let validated = ValidatedPath::new(path)?;
-    let dir = validated
-        .as_path()
-        .parent()
-        .ok_or("File has no parent directory")?;
-
-    let entries = std::fs::read_dir(dir)
-        .map_err(|e| format!("Failed to read directory '{}': {}", dir.display(), e))?;
-
-    let mut files: Vec<DirEntryInfo> = entries
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let entry_path = entry.path();
-            if !crate::validated_path::has_markdown_extension(&entry_path) {
-                return None;
-            }
-            // The listing already holds the type; metadata() would stat each file.
-            if !entry.file_type().ok()?.is_file() {
-                return None;
-            }
-            Some(DirEntryInfo {
-                name: entry.file_name().to_string_lossy().to_string(),
-                path: entry_path.to_string_lossy().to_string(),
-            })
-        })
-        .collect();
-
-    files.sort_by_cached_key(|f| f.name.to_lowercase());
-    Ok(files)
 }
 
 /// The list's exists() prune sweep can block for seconds on a stale entry
@@ -414,42 +382,5 @@ mod tests {
         let result = write_validated(&validated, "# New file");
         assert!(result.is_ok());
         assert_eq!(fs::read_to_string(&file_path).unwrap(), "# New file");
-    }
-
-    #[test]
-    fn test_list_markdown_files_filters_and_sorts() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("Beta.md"), "").unwrap();
-        fs::write(dir.path().join("alpha.markdown"), "").unwrap();
-        fs::write(dir.path().join("notes.txt"), "").unwrap();
-        fs::create_dir(dir.path().join("subdir.md")).unwrap();
-        let open_file = dir.path().join("current.md");
-        fs::write(&open_file, "# open").unwrap();
-
-        let result = markdown_files_beside(&open_file.to_string_lossy()).unwrap();
-        let names: Vec<&str> = result.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, vec!["alpha.markdown", "Beta.md", "current.md"]);
-        assert!(result.iter().all(|e| e.path.ends_with(&e.name)));
-    }
-
-    // Regression for #96: dot-directories are ordinary directories — the
-    // sensitive-dir blocklist that rejected them was removed.
-    #[test]
-    fn test_list_markdown_files_allows_dot_dir() {
-        let dir = tempfile::tempdir().unwrap();
-        let dot_dir = dir.path().join(".config");
-        fs::create_dir(&dot_dir).unwrap();
-        let file_path = dot_dir.join("notes.md");
-        fs::write(&file_path, "").unwrap();
-
-        let result = markdown_files_beside(&file_path.to_string_lossy()).unwrap();
-        let names: Vec<&str> = result.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, vec!["notes.md"]);
-    }
-
-    #[test]
-    fn test_list_markdown_files_nonexistent_input() {
-        let result = markdown_files_beside("/nonexistent/file.md");
-        assert!(result.is_err());
     }
 }

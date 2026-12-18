@@ -120,6 +120,30 @@ impl S3Folder {
     pub fn location_of(&self, key: &str) -> String {
         format!("{}{}/{}", S3_SCHEME, self.bucket, key)
     }
+
+    /// This folder's own `s3://` location.
+    pub fn location(&self) -> String {
+        self.location_of(&self.prefix)
+    }
+
+    /// What to call the folder: its prefix's last segment, or the bucket at
+    /// the bucket's root.
+    pub fn name(&self) -> &str {
+        self.prefix
+            .split('/')
+            .rfind(|segment| !segment.is_empty())
+            .unwrap_or(&self.bucket)
+    }
+
+    /// The folder above this one; None at the bucket's root.
+    pub fn parent(&self) -> Option<Self> {
+        let inner = self.prefix.strip_suffix('/')?;
+        let prefix = inner.rfind('/').map_or("", |i| &inner[..=i]);
+        Some(Self {
+            bucket: self.bucket.clone(),
+            prefix: prefix.to_owned(),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -190,6 +214,29 @@ mod tests {
         assert_eq!(S3Folder::parse("s3://bucket/a/b").unwrap().prefix, "a/b/");
         assert_eq!(S3Folder::parse("s3://bucket/a/b/").unwrap().prefix, "a/b/");
         assert!(S3Folder::parse("/local/dir").is_err());
+    }
+
+    #[test]
+    fn folder_parent_stops_at_the_bucket_root() {
+        let folder = S3Folder::parse("s3://bucket/a/b/").unwrap();
+        assert_eq!(folder.location(), "s3://bucket/a/b/");
+        assert_eq!(folder.name(), "b");
+
+        let above = folder.parent().unwrap();
+        assert_eq!(above.location(), "s3://bucket/a/");
+        let root = above.parent().unwrap();
+        assert_eq!(root.location(), "s3://bucket/");
+        assert_eq!(root.name(), "bucket");
+        assert_eq!(root.parent(), None);
+    }
+
+    // Keys are verbatim, so `a//` sits under `a/` and is not the same folder.
+    #[test]
+    fn folder_parent_keeps_empty_segments() {
+        let folder = uri("s3://bucket/a//c.md").folder();
+        assert_eq!(folder.prefix, "a//");
+        assert_eq!(folder.name(), "a");
+        assert_eq!(folder.parent().unwrap().prefix, "a/");
     }
 
     #[test]
