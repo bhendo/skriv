@@ -4,6 +4,30 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 
 ## Entries
 
+### ADR-009: Documents can live in S3, read-only first (2026-12-18)
+
+**Context:**
+
+- Skriv opened only local `.md` files, and everything was keyed on a canonical local path: `ValidatedPath` in every command, the window→file mapping, a `notify` watcher per window, the asset scope, recents pruned with `exists()`, and the system file dialogs (#180)
+- Markdown kept in S3 buckets had to be downloaded to read. Saving back needs conflict handling, since S3 has no locks and auto-save writes every second of quiet; that is split out to #181
+- Credentials vary: SSO, profiles, env. An app launched from Finder doesn't inherit the shell's environment, so `AWS_PROFILE` never reaches it
+
+**Decision:**
+
+- A window's document is a `DocId` (`src-tauri/src/doc_id.rs`): `Local(canonical path)` or `S3(S3Uri)`. The page keeps passing one string, and S3 documents are `s3://bucket/key.md`. Commands keep their `path: String` signatures and dispatch on the prefix; the local branch is unchanged
+- S3 goes through the AWS SDK for Rust (`aws-config`, `aws-sdk-s3`, Apache-2.0) with the default credential chain, for a profile picked in the app and stored in `app_config_dir()/s3.json`. Requests go to each bucket's own region, found with HeadBucket
+- An S3 document is read-only: the editor refuses changes, saving does nothing, and Save As writes an editable local copy
+- Remote changes are found by polling the object's ETag every 30 s (`S3Poll`), which emits the `file-changed` event the file watcher sends
+- File › Open from S3… is an in-app browser (`S3OpenDialog`), since the system dialogs can't show S3. The Files panel lists an S3 document's prefix through the same `list_markdown_files` command
+
+**Consequences:**
+
+- Trust boundary: S3 keys pass the same markdown extension allowlist as local paths, and S3 never adds to the asset scope. Beyond that, the user's IAM permissions are the limit: a compromised renderer could read any `.md` object their credentials reach, as it could any local `.md` file
+- S3 calls are async on Tauri's tokio runtime and never go through `blocking_io`; no lock is held across an await
+- A change in S3 is seen up to 30 s late, and polling costs one HEAD request per open S3 window every 30 s
+- The release binary grows by the SDK and its TLS stack (aws-lc-rs); the PR for #180 records the sizes. `sigv4a` is off (only multi-region access points need it)
+- `DocId` leaves room for other stores; CLI and Finder opens stay local-only, and custom endpoints are only what aws-config reads from a profile (`endpoint_url`), untested
+
 ### ADR-008: Merge pull requests with merge commits; main only changes through PRs (2026-12-04)
 
 **Context:**

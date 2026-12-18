@@ -1,6 +1,46 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { fileNameFromPath, parentDirFromPath, abbreviateHome, windowTitle } from "../../utils/path";
+import {
+  fileNameFromPath,
+  parentDirFromPath,
+  parentFolderName,
+  abbreviateHome,
+  isS3Uri,
+  windowTitle,
+  withS3Scheme,
+} from "../../utils/path";
+
+describe("withS3Scheme", () => {
+  it("adds the scheme only when it is missing", () => {
+    expect(withS3Scheme(" bucket/a.md ")).toBe("s3://bucket/a.md");
+    expect(withS3Scheme("s3://bucket/a.md")).toBe("s3://bucket/a.md");
+  });
+});
+
+describe("isS3Uri", () => {
+  it("recognizes s3:// locations only", () => {
+    expect(isS3Uri("s3://bucket/notes/a.md")).toBe(true);
+    expect(isS3Uri("/Users/b/s3://a.md")).toBe(false);
+    expect(isS3Uri("/Users/b/a.md")).toBe(false);
+    expect(isS3Uri(null)).toBe(false);
+  });
+});
+
+// #180: S3 locations go through the same helpers as local paths.
+describe("S3 locations", () => {
+  it("name the object and its folder", () => {
+    expect(fileNameFromPath("s3://bucket/notes/a.md")).toBe("a.md");
+    expect(parentFolderName("s3://bucket/notes/a.md")).toBe("notes");
+    expect(parentFolderName("s3://bucket/a.md")).toBe("bucket");
+    expect(parentDirFromPath("s3://bucket/notes/a.md")).toBe("s3://bucket/notes");
+  });
+
+  it("title by their folder", () => {
+    expect(windowTitle("s3://bucket/notes/a.md", "/Users/b", false, true)).toBe(
+      "a.md — s3://bucket/notes — Read Only"
+    );
+  });
+});
 
 describe("fileNameFromPath", () => {
   it("returns the final segment", () => {
@@ -63,5 +103,11 @@ describe("windowTitle", () => {
   it("shows Untitled with no directory when no file is open", () => {
     expect(windowTitle(null, "/Users/b", false)).toBe("Untitled");
     expect(windowTitle(null, "/Users/b", true)).toBe("Untitled — Edited");
+  });
+
+  it("marks a read-only document, which is never Edited", () => {
+    expect(windowTitle("/Users/b/docs/ideas.md", "/Users/b", true, true)).toBe(
+      "ideas.md — ~/docs — Read Only"
+    );
   });
 });

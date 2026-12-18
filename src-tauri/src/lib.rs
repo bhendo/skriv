@@ -1,8 +1,10 @@
 mod commands;
+mod doc_id;
 mod menu;
 mod navigation;
 mod platform;
 mod recents;
+mod s3;
 mod scope;
 mod validated_path;
 pub(crate) mod watcher;
@@ -11,6 +13,7 @@ pub mod window_manager;
 #[cfg(test)]
 mod e2e_permissions;
 
+use doc_id::DocId;
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager};
 
@@ -76,16 +79,16 @@ pub(crate) fn open_or_focus_paths<R: tauri::Runtime>(
         return;
     }
 
-    for path in paths {
-        if window_manager::focus_window_for_path(app, &path).is_some() {
+    for doc in paths.into_iter().map(DocId::Local) {
+        if window_manager::focus_window_for_doc(app, &doc).is_some() {
             continue;
         }
 
         // Reuse a blank window if one exists (e.g., setup created one before
         // macOS Opened event arrived with the file path)
         if let Some(blank_label) = manager.find_blank() {
-            let path_str = path.to_string_lossy().into_owned();
-            manager.set_file_path(&blank_label, path);
+            let path_str = doc.to_string();
+            manager.set_doc(&blank_label, doc);
             if let Some(win) = app.get_webview_window(&blank_label) {
                 let _ = win.set_focus();
                 // Tell the already-loaded frontend to open the file.
@@ -95,7 +98,7 @@ pub(crate) fn open_or_focus_paths<R: tauri::Runtime>(
             continue;
         }
 
-        let _ = manager.open_window(app, Some(path));
+        let _ = manager.open_window(app, Some(doc));
     }
 }
 
@@ -134,6 +137,10 @@ pub fn run() {
             commands::focus_existing_window,
             commands::list_markdown_files,
             commands::get_recent_files,
+            commands::list_s3_folder,
+            commands::list_s3_buckets,
+            commands::list_aws_profiles,
+            commands::set_aws_profile,
             commands::quit_app,
             menu::sync_auto_save_menu,
         ])
@@ -141,6 +148,7 @@ pub fn run() {
             let config_dir = app.path().app_config_dir()?;
             let _ = std::fs::create_dir_all(&config_dir);
             app.manage(recents::RecentsStore::load(config_dir.join("recents.json")));
+            app.manage(s3::S3Clients::load(config_dir.join("s3.json")));
 
             menu::init(app)?;
 
@@ -242,7 +250,7 @@ mod tests {
 
         let manager = app.state::<window_manager::WindowManager>();
         assert_eq!(manager.window_count(), 1);
-        assert!(manager.find_by_path(&path).is_some());
+        assert!(manager.find_by_doc(&DocId::Local(path.clone())).is_some());
     }
 
     #[test]
@@ -256,7 +264,10 @@ mod tests {
         open_or_focus_paths(app.handle(), vec![path.clone()]);
 
         assert_eq!(manager.window_count(), 1);
-        assert_eq!(manager.find_by_path(&path), Some(blank));
+        assert_eq!(
+            manager.find_by_doc(&DocId::Local(path.clone())),
+            Some(blank)
+        );
     }
 
     #[test]
@@ -268,7 +279,10 @@ mod tests {
 
         let manager = app.state::<window_manager::WindowManager>();
         assert_eq!(manager.window_count(), 2);
-        assert_ne!(manager.find_by_path(&a), manager.find_by_path(&b));
+        assert_ne!(
+            manager.find_by_doc(&DocId::Local(a.clone())),
+            manager.find_by_doc(&DocId::Local(b.clone()))
+        );
     }
 
     fn dir_with(name: &str) -> (tempfile::TempDir, PathBuf) {

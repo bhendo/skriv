@@ -56,6 +56,17 @@ export interface TauriMockConfig {
   recentFiles?: string[];
   /** Button label returned by plugin:dialog|message — default: "Ok" */
   messageResponse?: string;
+  /** Response for list_s3_buckets; null when the profile may not list them — default: [] */
+  s3Buckets?: string[] | null;
+  /** list_s3_folder responses by location (`s3://bucket/prefix/`) — default: empty */
+  s3Folders?: Record<string, MockS3Listing>;
+}
+
+/** One level of a bucket, as list_s3_folder returns it. */
+export interface MockS3Listing {
+  folders: Array<{ name: string; path: string }>;
+  files: Array<{ name: string; path: string }>;
+  truncated: boolean;
 }
 
 const DEFAULT_CONFIG: Required<TauriMockConfig> = {
@@ -67,6 +78,8 @@ const DEFAULT_CONFIG: Required<TauriMockConfig> = {
   folderFiles: [],
   recentFiles: [],
   messageResponse: "Ok",
+  s3Buckets: [],
+  s3Folders: {},
 };
 
 /**
@@ -148,6 +161,20 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
 
         case "focus_existing_window":
           return false;
+
+        case "list_s3_buckets":
+          return cfg.s3Buckets;
+
+        case "list_s3_folder":
+          return (
+            cfg.s3Folders[args?.location as string] ?? { folders: [], files: [], truncated: false }
+          );
+
+        case "list_aws_profiles":
+          return { profiles: [], selected: null };
+
+        case "set_aws_profile":
+          return undefined;
 
         // Rust asks every window to close; this page is the only window.
         case "quit_app":

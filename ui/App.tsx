@@ -10,6 +10,7 @@ import { ReloadBanner } from "./components/ReloadBanner";
 import { OutlinePanel } from "./components/OutlinePanel";
 import { PanelToggle } from "./components/PanelToggle";
 import { ShortcutCheatsheet } from "./components/ShortcutCheatsheet";
+import { S3OpenDialog } from "./components/S3OpenDialog";
 import { Sidebar } from "./components/Sidebar";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useDocumentLifecycle } from "./hooks/useDocumentLifecycle";
@@ -27,7 +28,7 @@ import { useWindowClose } from "./hooks/useWindowClose";
 import { useWindowTitle } from "./hooks/useWindowTitle";
 import { autoSavePref, outlineOpenPref } from "./utils/prefs";
 import { promptUnsavedChanges } from "./utils/unsavedChanges";
-import { parentDirFromPath } from "./utils/path";
+import { fileNameFromPath, isS3Uri, parentDirFromPath } from "./utils/path";
 import type { ShortcutHandlers } from "./utils/shortcuts";
 import { captureEditorPosition } from "./utils/editorPosition";
 import type { EditorPosition } from "./utils/editorPosition";
@@ -58,6 +59,9 @@ function App() {
   } = useFile();
 
   const [showCheatsheet, setShowCheatsheet] = useState(false);
+  const [showS3Open, setShowS3Open] = useState(false);
+  // S3 documents can't be saved yet (#181); Save As makes an editable local copy.
+  const readOnly = isS3Uri(path);
   // Files on the left and the outline in the right margin open and close
   // independently (#156), starting the way the last window left them.
   // Neither narrows or moves the text column (#164): each floats over the
@@ -108,9 +112,11 @@ function App() {
       const md = markdown ?? getView()?.state.doc.toString();
       if (md === undefined) return false;
 
+      const current = pathRef.current;
       const selected = await save({
-        // Start in the document's folder with its name filled in (#134).
-        defaultPath: pathRef.current ?? undefined,
+        // Start in the document's folder with its name filled in (#134); an
+        // S3 document has no local folder, so just its name.
+        defaultPath: isS3Uri(current) ? fileNameFromPath(current) : (current ?? undefined),
         filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
       });
       if (!selected) return false;
@@ -129,9 +135,11 @@ function App() {
     if (!path) {
       return handleSaveAs(markdown);
     }
+    // Nothing to write: a read-only document is never modified.
+    if (readOnly) return true;
 
     return saveFile(markdown);
-  }, [getView, path, saveFile, handleSaveAs]);
+  }, [getView, path, readOnly, saveFile, handleSaveAs]);
 
   const { notifyChange, shouldAutoSave } = useAutoSave({
     hasPath: path !== null,
@@ -149,22 +157,37 @@ function App() {
     await invoke("create_window");
   }, []);
 
+  /** Open a document picked in a dialog: here when this window is blank, else in a new one. */
+  const openPicked = useCallback(
+    async (selected: string) => {
+      if (!pathRef.current) {
+        openFile(selected);
+      } else {
+        await invoke("create_window", { path: selected });
+      }
+    },
+    [openFile, pathRef]
+  );
+
   const handleOpen = useCallback(async () => {
+    const current = pathRef.current;
     const selected = await open({
-      // Start in the document's folder (#134); untitled keeps the system default.
-      defaultPath: parentDirFromPath(pathRef.current ?? "") || undefined,
+      // Start in the document's folder (#134); untitled (or an S3 document)
+      // keeps the system default.
+      defaultPath: (!isS3Uri(current) && parentDirFromPath(current ?? "")) || undefined,
       filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
     });
     if (!selected) return;
+    await openPicked(selected);
+  }, [openPicked, pathRef]);
 
-    if (!pathRef.current) {
-      // Current window has no file — open in place
-      openFile(selected as string);
-    } else {
-      // Current window has a file — open in a new window
-      await invoke("create_window", { path: selected });
-    }
-  }, [openFile, pathRef]);
+  const handleS3Pick = useCallback(
+    (selected: string) => {
+      setShowS3Open(false);
+      void openPicked(selected);
+    },
+    [openPicked]
+  );
 
   const handleOpenInPlace = useCallback(
     async (nextPath: string) => {
@@ -239,6 +262,7 @@ function App() {
     "new-window": handleNewWindow,
     quit: () => void invoke("quit_app"),
     open: handleOpen,
+    "open-s3": () => setShowS3Open(true),
     save: handleSave,
     "save-as": handleSaveAs,
     find: openSearch,
@@ -282,13 +306,14 @@ function App() {
     reloadFile,
   });
 
-  useWindowTitle(path, isModified);
+  useWindowTitle(path, isModified, readOnly);
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
       <ErrorBanner message={error} onDismiss={clearError} />
       <ReloadBanner visible={showReloadBanner} onReload={reload} onDismiss={dismissReloadBanner} />
       {showCheatsheet && <ShortcutCheatsheet onClose={() => setShowCheatsheet(false)} />}
+      {showS3Open && <S3OpenDialog onOpen={handleS3Pick} onClose={() => setShowS3Open(false)} />}
       <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
         <PanelToggle shortcut="toggle-files" open={filesMode !== "closed"} onToggle={toggleFiles} />
         {filesMode !== "closed" && (
@@ -323,6 +348,7 @@ function App() {
               defaultValue={handoff?.markdown ?? content}
               docVersion={docVersion}
               onChange={handleChange}
+              readOnly={readOnly}
               onViewReady={handleViewReady}
               restorePosition={handoff?.position ?? null}
             />

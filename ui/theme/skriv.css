@@ -610,6 +610,60 @@ body,
   white-space: nowrap;
 }
 
+/* Open from S3 (#180): the cheatsheet's dialog, holding a folder list made
+   of Files panel rows. */
+.s3-dialog {
+  width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.s3-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.s3-field span {
+  color: var(--skriv-color-on-surface-variant);
+}
+
+.s3-field select,
+.s3-field button {
+  font: inherit;
+  color: inherit;
+  background: var(--skriv-color-surface-low);
+  border: 1px solid var(--skriv-color-outline);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.s3-field .search-input {
+  flex: 1;
+  width: auto;
+  font-family: var(--skriv-font-mono);
+}
+
+.s3-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 160px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.s3-folder {
+  color: var(--skriv-color-primary);
+}
+
+.s3-error {
+  padding: 4px 8px;
+  color: var(--skriv-color-error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Sidebar */
 .sidebar {
   box-sizing: border-box;

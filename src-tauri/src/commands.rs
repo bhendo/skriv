@@ -1,5 +1,7 @@
+use crate::doc_id::{DocId, S3Folder, S3Uri};
+use crate::s3::{FolderListing, S3Clients};
 use crate::validated_path::ValidatedPath;
-use crate::window_manager::{focus_window_for_path, WindowManager};
+use crate::window_manager::{focus_window_for_doc, DocWatch, WindowManager};
 use tauri::Manager;
 
 /// Run a command's file-system work on the blocking thread pool (#119). A
@@ -24,6 +26,31 @@ fn read_validated(validated: &ValidatedPath) -> Result<String, String> {
     std::fs::read_to_string(validated.as_path()).map_err(|e| file_error("read", validated, e))
 }
 
+/// The document a page string names: an S3 object, or a local markdown file
+/// (validated, which touches the disk).
+async fn resolve_doc(path: String) -> Result<DocId, String> {
+    match S3Uri::from_doc(&path)? {
+        Some(uri) => Ok(DocId::S3(uri)),
+        None => {
+            blocking_io(move || {
+                Ok(DocId::Local(
+                    ValidatedPath::new(&path)?.as_path().to_path_buf(),
+                ))
+            })
+            .await
+        }
+    }
+}
+
+/// S3 documents can't be saved yet (#181); the page doesn't try, so this
+/// only guards the command.
+fn refuse_s3_write(path: &str) -> Result<(), String> {
+    if crate::doc_id::is_s3(path) {
+        return Err("S3 documents are read-only".into());
+    }
+    Ok(())
+}
+
 /// Open a document in this window: read it, watch it, and update the
 /// path→window mapping as one operation. The mapping changes only after
 /// both the read and the watch have succeeded (watch_and_track), and a
@@ -39,11 +66,15 @@ pub async fn open_document(
     record_recent: bool,
     window: tauri::Window,
 ) -> Result<String, String> {
+    if let Some(uri) = S3Uri::from_doc(&path)? {
+        return open_s3_document(uri, record_recent, window).await;
+    }
     blocking_io(move || {
         let validated = ValidatedPath::new(&path)?;
         let app_handle = window.app_handle();
         let manager = app_handle.state::<WindowManager>();
         let label = window.label();
+        let doc = DocId::Local(validated.as_path().to_path_buf());
 
         let content = (|| -> Result<String, String> {
             crate::scope::expand_scope_for_file(app_handle, validated.as_path())?;
@@ -51,15 +82,49 @@ pub async fn open_document(
             manager.watch_and_track(label, validated.as_path(), app_handle.clone())?;
             Ok(content)
         })()
-        .inspect_err(|_| manager.release_unfulfilled_claim(label, validated.as_path()))?;
+        .inspect_err(|_| manager.release_unfulfilled_claim(label, &doc))?;
 
         if record_recent {
-            crate::recents::record_open(app_handle, validated.as_path());
+            crate::recents::record_open(app_handle, &doc);
         }
-        crate::platform::set_represented_filename(&window, validated.as_path());
+        crate::platform::set_represented_filename(&window, Some(validated.as_path()));
         Ok(content)
     })
     .await
+}
+
+/// open_document for an S3 object: read it, start polling it, and update
+/// the doc→window mapping, with the same all-or-nothing rule as a local
+/// file. S3 objects add nothing to the asset scope.
+async fn open_s3_document(
+    uri: S3Uri,
+    record_recent: bool,
+    window: tauri::Window,
+) -> Result<String, String> {
+    let app_handle = window.app_handle();
+    let manager = app_handle.state::<WindowManager>();
+    let label = window.label();
+    let doc = DocId::S3(uri.clone());
+
+    let opened = async {
+        let client = app_handle
+            .state::<S3Clients>()
+            .for_bucket(&uri.bucket)
+            .await?;
+        let (content, etag) = crate::s3::get_markdown(&client, &uri).await?;
+        let poll = crate::s3::start_poll(client, uri, etag, label.to_owned(), app_handle.clone());
+        manager.track(label, doc.clone(), DocWatch::S3(poll))?;
+        Ok::<_, String>(content)
+    }
+    .await;
+    let content = opened.inspect_err(|_| manager.release_unfulfilled_claim(label, &doc))?;
+
+    if record_recent {
+        crate::recents::record_open(app_handle, &doc);
+    }
+    // A window that showed a local file drops its proxy icon.
+    crate::platform::set_represented_filename(&window, None);
+    Ok(content)
 }
 
 fn write_validated(validated: &ValidatedPath, content: &str) -> Result<(), String> {
@@ -72,6 +137,7 @@ pub async fn write_file(
     content: String,
     window: tauri::Window,
 ) -> Result<(), String> {
+    refuse_s3_write(&path)?;
     blocking_io(move || {
         let validated = ValidatedPath::new(&path)?;
         window
@@ -88,6 +154,7 @@ pub async fn write_new_file(
     content: String,
     window: tauri::Window,
 ) -> Result<(), String> {
+    refuse_s3_write(&path)?;
     blocking_io(move || {
         let validated = ValidatedPath::new_for_write(&path)?;
         write_validated(&validated, &content)?;
@@ -101,8 +168,9 @@ pub async fn write_new_file(
             app_handle.clone(),
         )?;
         // Save As creates a file that was never read — record it as recent here.
-        crate::recents::record_open(app_handle, validated.as_path());
-        crate::platform::set_represented_filename(&window, validated.as_path());
+        let doc = DocId::Local(validated.as_path().to_path_buf());
+        crate::recents::record_open(app_handle, &doc);
+        crate::platform::set_represented_filename(&window, Some(validated.as_path()));
         Ok(())
     })
     .await
@@ -115,10 +183,7 @@ pub fn get_opened_file(
 ) -> Option<String> {
     manager
         .get_state(window.label(), |state| {
-            state
-                .file_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned())
+            state.doc.as_ref().map(DocId::to_string)
         })
         .flatten()
 }
@@ -127,9 +192,9 @@ pub fn get_opened_file(
 /// Returns true when focus was transferred (the caller should not re-open the file).
 #[tauri::command]
 pub async fn focus_existing_window(path: String, window: tauri::Window) -> Result<bool, String> {
-    let validated = blocking_io(move || ValidatedPath::new(&path)).await?;
+    let doc = resolve_doc(path).await?;
     Ok(
-        focus_window_for_path(window.app_handle(), validated.as_path())
+        focus_window_for_doc(window.app_handle(), &doc)
             .is_some_and(|label| label != window.label()),
     )
 }
@@ -141,10 +206,70 @@ pub struct DirEntryInfo {
 }
 
 /// List the markdown files in the directory containing `path` (the currently
-/// open file). Non-recursive; sorted case-insensitively by name.
+/// open file), or for an S3 object the files under its key's prefix.
+/// Non-recursive; sorted case-insensitively by name.
 #[tauri::command]
-pub async fn list_markdown_files(path: String) -> Result<Vec<DirEntryInfo>, String> {
+pub async fn list_markdown_files(
+    path: String,
+    app_handle: tauri::AppHandle,
+) -> Result<Vec<DirEntryInfo>, String> {
+    if let Some(uri) = S3Uri::from_doc(&path)? {
+        let listing = list_folder(&app_handle, uri.folder()).await?;
+        return Ok(listing.files);
+    }
     blocking_io(move || markdown_files_beside(&path)).await
+}
+
+async fn list_folder(
+    app_handle: &tauri::AppHandle,
+    folder: S3Folder,
+) -> Result<FolderListing, String> {
+    let client = app_handle
+        .state::<S3Clients>()
+        .for_bucket(&folder.bucket)
+        .await?;
+    crate::s3::list_folder(&client, &folder).await
+}
+
+/// The sub-folders and markdown files at an `s3://bucket/prefix/` location,
+/// for the Open from S3 browser.
+#[tauri::command]
+pub async fn list_s3_folder(
+    location: String,
+    app_handle: tauri::AppHandle,
+) -> Result<FolderListing, String> {
+    list_folder(&app_handle, S3Folder::parse(&location)?).await
+}
+
+/// The buckets the current profile may list; None when it may not.
+#[tauri::command]
+pub async fn list_s3_buckets(app_handle: tauri::AppHandle) -> Result<Option<Vec<String>>, String> {
+    let client = app_handle.state::<S3Clients>().any_region().await;
+    crate::s3::list_buckets(&client).await
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct AwsProfiles {
+    profiles: Vec<String>,
+    /// None: the default chain picks (`AWS_PROFILE`, else `default`).
+    selected: Option<String>,
+}
+
+/// The AWS profiles configured on this machine, and the one S3 uses.
+#[tauri::command]
+pub async fn list_aws_profiles(app_handle: tauri::AppHandle) -> Result<AwsProfiles, String> {
+    let home = app_handle.path().home_dir().map_err(|e| e.to_string())?;
+    let profiles = blocking_io(move || Ok(crate::s3::list_profiles(&home))).await?;
+    let selected = app_handle.state::<S3Clients>().profile();
+    Ok(AwsProfiles { profiles, selected })
+}
+
+#[tauri::command]
+pub async fn set_aws_profile(
+    profile: Option<String>,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    blocking_io(move || app_handle.state::<S3Clients>().set_profile(profile)).await
 }
 
 fn markdown_files_beside(path: &str) -> Result<Vec<DirEntryInfo>, String> {
@@ -198,18 +323,18 @@ pub async fn create_window(
     app_handle: tauri::AppHandle,
     manager: tauri::State<'_, WindowManager>,
 ) -> Result<String, String> {
-    let file_path = match path {
+    let doc = match path {
         Some(p) => {
-            let validated = blocking_io(move || ValidatedPath::new(&p)).await?;
+            let doc = resolve_doc(p).await?;
             // Already open in a window: bring that one forward instead.
-            if let Some(label) = focus_window_for_path(&app_handle, validated.as_path()) {
+            if let Some(label) = focus_window_for_doc(&app_handle, &doc) {
                 return Ok(label);
             }
-            Some(validated.as_path().to_path_buf())
+            Some(doc)
         }
         None => None,
     };
-    manager.open_window(&app_handle, file_path)
+    manager.open_window(&app_handle, doc)
 }
 
 #[tauri::command]

@@ -4,6 +4,7 @@ import { render } from "@testing-library/react";
 import type { EditorView } from "@codemirror/view";
 import { undoDepth } from "@codemirror/commands";
 import { useCodeMirrorEditor } from "../../hooks/useCodeMirrorEditor";
+import { livePreviewFormattingKeymap } from "../../live-preview/keymap";
 import { sharedEditorExtensions } from "../../utils/editorSetup";
 import type { EditorProps } from "../../types/editor";
 
@@ -76,5 +77,46 @@ describe("useCodeMirrorEditor", () => {
 
     rerender({ defaultValue: "two", docVersion: 2 });
     expect(onViewReady).toHaveBeenCalledTimes(2);
+  });
+
+  // #180: an S3 document is read-only. Commands dispatch changes directly,
+  // so CodeMirror's readOnly facet alone doesn't stop them.
+  describe("readOnly", () => {
+    const bold = livePreviewFormattingKeymap.find((b) => b.key === "Mod-b")!.run!;
+
+    it("refuses typing-like edits and commands, but not the cursor", () => {
+      const onChange = vi.fn();
+      const { viewRef } = renderEditor({ readOnly: true, onChange });
+      const view = viewRef.current!;
+      expect(view.state.readOnly).toBe(true);
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      view.dispatch({ selection: { anchor: 0, head: 3 } });
+      bold(view);
+
+      expect(view.state.doc.toString()).toBe("one");
+      expect(view.state.selection.main.head).toBe(3);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("stays read-only across a new document", () => {
+      const { viewRef, rerender } = renderEditor({ readOnly: true });
+      rerender({ readOnly: true, defaultValue: "two", docVersion: 2 });
+
+      viewRef.current!.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(viewRef.current!.state.doc.toString()).toBe("two");
+    });
+
+    it("allows edits once lifted without a new document (Save As)", () => {
+      const onChange = vi.fn();
+      const { viewRef, rerender } = renderEditor({ readOnly: true, onChange });
+      rerender({ readOnly: false, onChange });
+
+      const view = viewRef.current!;
+      expect(view.state.readOnly).toBe(false);
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(view.state.doc.toString()).toBe("xone");
+      expect(onChange).toHaveBeenCalledOnce();
+    });
   });
 });

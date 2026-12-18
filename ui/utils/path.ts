@@ -1,3 +1,16 @@
+export const S3_SCHEME = "s3://";
+
+/** Whether a document path names an object in S3 (#180) rather than a local file. */
+export function isS3Uri(path: string | null): path is string {
+  return path?.startsWith(S3_SCHEME) ?? false;
+}
+
+/** A typed S3 location, trimmed, with the scheme added when it was left off. */
+export function withS3Scheme(input: string): string {
+  const trimmed = input.trim();
+  return isS3Uri(trimmed) ? trimmed : S3_SCHEME + trimmed;
+}
+
 /** Final path segment, handling both Unix and Windows separators. */
 export function fileNameFromPath(path: string | null): string {
   if (!path) return "Untitled";
@@ -28,12 +41,19 @@ export function abbreviateHome(dir: string, home: string | null): string {
 }
 
 /**
- * Window title for the open document: `name — ~/parent/dir — Edited`.
+ * Window title for the open document: `name — ~/parent/dir — Edited`, or
+ * `— Read Only` for a document that can't be edited (#180).
  * The directory is omitted when no file is open ("Untitled").
  */
-export function windowTitle(path: string | null, home: string | null, isModified: boolean): string {
+export function windowTitle(
+  path: string | null,
+  home: string | null,
+  isModified: boolean,
+  readOnly = false
+): string {
   const name = fileNameFromPath(path);
   const dir = path ? abbreviateHome(parentDirFromPath(path), home) : "";
   const base = dir ? `${name} — ${dir}` : name;
+  if (readOnly) return `${base} — Read Only`;
   return isModified ? `${base} — Edited` : base;
 }

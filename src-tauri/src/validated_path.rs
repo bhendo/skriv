@@ -15,7 +15,7 @@ pub(crate) fn has_markdown_extension(path: &Path) -> bool {
     ALLOWED_EXTENSIONS.contains(&ext)
 }
 
-fn validate_extension(path: &Path) -> Result<(), String> {
+pub(crate) fn validate_extension(path: &Path) -> Result<(), String> {
     if !has_markdown_extension(path) {
         return Err(format!(
             "File '{}' is not a markdown file (expected .md or .markdown)",

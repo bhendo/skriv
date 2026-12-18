@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { EditorView } from "@codemirror/view";
-import { EditorState, type EditorSelection, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type EditorSelection, type Extension } from "@codemirror/state";
 import type { EditorProps } from "../types/editor";
 import { holdScrollAnchor } from "../utils/editorPosition";
 import { useLatestRef } from "./useLatestRef";
+
+/**
+ * `readOnly` alone only stops typing and other DOM input: commands such as
+ * the formatting keys, list indent, Replace, and a task checkbox's click
+ * dispatch their changes directly, so the change filter refuses those too.
+ */
+function readOnlyExtension(readOnly: boolean): Extension {
+  return readOnly ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(() => false)] : [];
+}
 
 interface CodeMirrorEditorOptions extends EditorProps {
   /** The mode's extensions, built fresh for every new state. */
@@ -21,6 +30,7 @@ export function useCodeMirrorEditor({
   defaultValue,
   docVersion,
   onChange,
+  readOnly = false,
   restorePosition,
   viewRef,
   onViewReady,
@@ -30,6 +40,8 @@ export function useCodeMirrorEditor({
   const containerRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useLatestRef(onChange);
   const onViewReadyRef = useLatestRef(onViewReady);
+  const readOnlyRef = useLatestRef(readOnly);
+  const [readOnlyCompartment] = useState(() => new Compartment());
 
   const createState = useCallback(
     (doc: string, selection?: EditorSelection) =>
@@ -38,12 +50,13 @@ export function useCodeMirrorEditor({
         selection,
         extensions: [
           extensions(),
+          readOnlyCompartment.of(readOnlyExtension(readOnlyRef.current)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) onChangeRef.current();
           }),
         ],
       }),
-    [extensions, onChangeRef]
+    [extensions, onChangeRef, readOnlyRef, readOnlyCompartment]
   );
 
   useEffect(() => {
@@ -93,6 +106,14 @@ export function useCodeMirrorEditor({
     view.setState(createState(defaultValue));
     onViewReadyRef.current?.();
   }, [viewRef, docVersion, defaultValue, createState, onViewReadyRef]);
+
+  // A new state picks readOnly up as it is built; this follows a change to
+  // the current one (Save As of an S3 document).
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || view.state.readOnly === readOnly) return;
+    view.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyExtension(readOnly)) });
+  }, [viewRef, readOnly, readOnlyCompartment]);
 
   return containerRef;
 }

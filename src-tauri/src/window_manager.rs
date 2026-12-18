@@ -1,20 +1,31 @@
+use crate::doc_id::DocId;
+use crate::s3::S3Poll;
 use notify::{recommended_watcher, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 const SELF_WRITE_SUPPRESSION_MS: u64 = 1000;
+const WINDOW_NOT_FOUND: &str = "Window not found";
+/// Tells a window its document changed outside it (useDocumentLifecycle).
+pub const FILE_CHANGED_EVENT: &str = "file-changed";
 const DEBOUNCE_MS: u64 = 300;
+
+/// What tells a window that its document changed elsewhere. Held only to be
+/// dropped: dropping a file watcher stops it and drops its sender, which ends
+/// the debounce thread; dropping a poll aborts it.
+pub enum DocWatch {
+    File(RecommendedWatcher),
+    S3(S3Poll),
+}
 
 #[derive(Default)]
 pub struct WindowState {
-    pub file_path: Option<PathBuf>,
-    /// Dropping the watcher stops it and drops its sender, which ends the
-    /// debounce thread.
-    pub watcher: Option<RecommendedWatcher>,
+    pub doc: Option<DocId>,
+    pub watch: Option<DocWatch>,
     pub last_self_write: Arc<Mutex<Option<Instant>>>,
 }
 
@@ -55,7 +66,7 @@ fn start_watcher<R: tauri::Runtime>(
                 .unwrap()
                 .is_some_and(|t| t.elapsed() < Duration::from_millis(SELF_WRITE_SUPPRESSION_MS));
             if !suppress {
-                let _ = app_handle.emit_to(&label, "file-changed", ());
+                let _ = app_handle.emit_to(&label, FILE_CHANGED_EVENT, ());
             }
         });
     });
@@ -63,12 +74,12 @@ fn start_watcher<R: tauri::Runtime>(
     Ok(watcher)
 }
 
-/// Find the window that has `path` open and focus it. Returns its label.
+/// Find the window that has `doc` open and focus it. Returns its label.
 /// Shared by every "is this file already open somewhere?" entry point so the
-/// path-matching and focus semantics can never drift apart.
-pub fn focus_window_for_path<R: tauri::Runtime>(app: &AppHandle<R>, path: &Path) -> Option<String> {
+/// matching and focus semantics can never drift apart.
+pub fn focus_window_for_doc<R: tauri::Runtime>(app: &AppHandle<R>, doc: &DocId) -> Option<String> {
     let manager = app.state::<WindowManager>();
-    let label = manager.find_by_path(path)?;
+    let label = manager.find_by_doc(doc)?;
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.set_focus();
     }
@@ -88,10 +99,10 @@ impl WindowManager {
         format!("window-{}", id)
     }
 
-    /// Register a window, with the file it is about to open if there is one.
-    pub fn register(&self, label: &str, file_path: Option<PathBuf>) {
+    /// Register a window, with the document it is about to open if there is one.
+    pub fn register(&self, label: &str, doc: Option<DocId>) {
         let state = WindowState {
-            file_path,
+            doc,
             ..WindowState::default()
         };
         self.windows
@@ -100,7 +111,7 @@ impl WindowManager {
             .insert(label.to_string(), state);
     }
 
-    /// Open a new window, claiming `file_path` for it when given. The window
+    /// Open a new window, claiming `doc` for it when given. The window
     /// is registered before its webview exists, so the page's first
     /// `get_opened_file` sees the claim and a second open of the same file
     /// finds this window instead of opening another; a failed build
@@ -108,10 +119,10 @@ impl WindowManager {
     pub fn open_window<R: tauri::Runtime>(
         &self,
         app: &AppHandle<R>,
-        file_path: Option<PathBuf>,
+        doc: Option<DocId>,
     ) -> Result<String, String> {
         let label = self.next_label();
-        self.register(&label, file_path);
+        self.register(&label, doc);
         build_window(app, &label).inspect_err(|_| self.remove(&label))?;
         Ok(label)
     }
@@ -139,18 +150,18 @@ impl WindowManager {
         windows.get_mut(label).map(f)
     }
 
-    /// Claim `path` for a window that is about to open it.
-    pub fn set_file_path(&self, label: &str, path: PathBuf) {
+    /// Claim `doc` for a window that is about to open it.
+    pub fn set_doc(&self, label: &str, doc: DocId) {
         self.with_state_mut(label, |state| {
-            state.file_path = Some(path);
+            state.doc = Some(doc);
         });
     }
 
-    /// Watch `path` for `label` and update the path→window mapping as one
-    /// step: the mapping changes only after the watch is live, so a failed
-    /// watch can never leave it claiming a file the window doesn't show.
-    /// `path` must be canonical (callers hold a ValidatedPath), so it matches
-    /// the form find_by_path compares against.
+    /// Watch the local file `path` for `label` and update the doc→window
+    /// mapping as one step: the mapping changes only after the watch is
+    /// live, so a failed watch can never leave it claiming a file the window
+    /// doesn't show. `path` must be canonical (callers hold a ValidatedPath),
+    /// so it matches the form find_by_doc compares against.
     ///
     /// Starting a watcher spawns threads and waits on FSEvents, and stopping
     /// the old one joins its thread, so both happen outside the windows lock
@@ -161,32 +172,40 @@ impl WindowManager {
         path: &Path,
         app_handle: AppHandle<R>,
     ) -> Result<(), String> {
-        const NOT_FOUND: &str = "Window not found";
         let last_self_write = self
             .get_state(label, |state| state.last_self_write.clone())
-            .ok_or(NOT_FOUND)?;
+            .ok_or(WINDOW_NOT_FOUND)?;
         let watcher = start_watcher(path, label.to_string(), last_self_write, app_handle)?;
+        self.track(
+            label,
+            DocId::Local(path.to_path_buf()),
+            DocWatch::File(watcher),
+        )
+    }
+
+    /// Make `doc`, watched by `watch`, the window's document. If the window
+    /// closed meanwhile, `watch` drops (stops) after the lock is released.
+    pub fn track(&self, label: &str, doc: DocId, watch: DocWatch) -> Result<(), String> {
         let old = {
             let mut windows = self.windows.lock().unwrap();
-            // If the window closed meanwhile, the guard drops before `watcher`.
-            let state = windows.get_mut(label).ok_or(NOT_FOUND)?;
-            state.file_path = Some(path.to_path_buf());
-            state.watcher.replace(watcher)
+            let state = windows.get_mut(label).ok_or(WINDOW_NOT_FOUND)?;
+            state.doc = Some(doc);
+            state.watch.replace(watch)
         };
         drop(old); // after the lock: stopping a watcher joins its thread
         Ok(())
     }
 
-    /// Drop a path→window mapping that a failed open left unfulfilled.
-    /// A window whose open ever succeeded has a live watcher, so a missing
-    /// watcher marks the claim as provisional (open_window, and
+    /// Drop a doc→window mapping that a failed open left unfulfilled.
+    /// A window whose open ever succeeded has a live watch, so a missing
+    /// watch marks the claim as provisional (open_window, and
     /// open_or_focus_paths handing a file to a blank window, claim it before
     /// the page opens it); a window still showing a previously loaded copy
-    /// of the file keeps its mapping.
-    pub fn release_unfulfilled_claim(&self, label: &str, path: &Path) {
+    /// of the document keeps its mapping.
+    pub fn release_unfulfilled_claim(&self, label: &str, doc: &DocId) {
         self.with_state_mut(label, |state| {
-            if state.watcher.is_none() && state.file_path.as_deref() == Some(path) {
-                state.file_path = None;
+            if state.watch.is_none() && state.doc.as_ref() == Some(doc) {
+                state.doc = None;
             }
         });
     }
@@ -195,18 +214,18 @@ impl WindowManager {
     pub fn find_blank(&self) -> Option<String> {
         let windows = self.windows.lock().unwrap();
         for (label, state) in windows.iter() {
-            if state.file_path.is_none() {
+            if state.doc.is_none() {
                 return Some(label.clone());
             }
         }
         None
     }
 
-    /// Find the window label that has a given file path open.
-    pub fn find_by_path(&self, path: &Path) -> Option<String> {
+    /// Find the window label that has a given document open.
+    pub fn find_by_doc(&self, doc: &DocId) -> Option<String> {
         let windows = self.windows.lock().unwrap();
         for (label, state) in windows.iter() {
-            if state.file_path.as_deref() == Some(path) {
+            if state.doc.as_ref() == Some(doc) {
                 return Some(label.clone());
             }
         }
@@ -250,6 +269,11 @@ fn build_window<R: tauri::Runtime>(app: &AppHandle<R>, label: &str) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    fn local(path: &Path) -> DocId {
+        DocId::Local(path.to_path_buf())
+    }
 
     #[test]
     fn register_and_remove_window() {
@@ -269,13 +293,32 @@ mod tests {
     }
 
     #[test]
-    fn find_by_path_returns_matching_label() {
+    fn find_by_doc_returns_matching_label() {
         let mgr = WindowManager::default();
         let target = PathBuf::from("/docs/test.md");
-        mgr.register("win-0", Some(target.clone()));
+        mgr.register("win-0", Some(local(&target)));
 
-        assert_eq!(mgr.find_by_path(&target), Some("win-0".to_string()));
-        assert_eq!(mgr.find_by_path(&PathBuf::from("/other.md")), None);
+        assert_eq!(mgr.find_by_doc(&local(&target)), Some("win-0".to_string()));
+        assert_eq!(mgr.find_by_doc(&local(&PathBuf::from("/other.md"))), None);
+    }
+
+    #[test]
+    fn s3_documents_match_by_bucket_and_key() {
+        let s3 = |doc: &str| DocId::S3(crate::doc_id::S3Uri::from_doc(doc).unwrap().unwrap());
+        let mgr = WindowManager::default();
+        mgr.register("win-0", Some(s3("s3://bucket/notes/a.md")));
+
+        assert_eq!(
+            mgr.find_by_doc(&s3("s3://bucket/notes/a.md")),
+            Some("win-0".to_string())
+        );
+        assert_eq!(mgr.find_by_doc(&s3("s3://other/notes/a.md")), None);
+        assert_eq!(mgr.find_by_doc(&s3("s3://bucket/a.md")), None);
+        // A local path spelled like the URI is a different document.
+        assert_eq!(
+            mgr.find_by_doc(&local(Path::new("s3://bucket/notes/a.md"))),
+            None
+        );
     }
 
     #[test]
@@ -294,8 +337,8 @@ mod tests {
         let result = mgr.watch_and_track("win-0", &missing, app.handle().clone());
 
         assert!(result.is_err());
-        assert!(mgr.get_state("win-0", |s| s.watcher.is_some()).unwrap());
-        assert_eq!(mgr.find_by_path(&file), Some("win-0".to_string()));
+        assert!(mgr.get_state("win-0", |s| s.watch.is_some()).unwrap());
+        assert_eq!(mgr.find_by_doc(&local(&file)), Some("win-0".to_string()));
     }
 
     #[test]
@@ -314,8 +357,8 @@ mod tests {
         mgr.watch_and_track("win-0", &second, app.handle().clone())
             .unwrap();
 
-        assert_eq!(mgr.find_by_path(&first), None);
-        assert_eq!(mgr.find_by_path(&second), Some("win-0".to_string()));
+        assert_eq!(mgr.find_by_doc(&local(&first)), None);
+        assert_eq!(mgr.find_by_doc(&local(&second)), Some("win-0".to_string()));
     }
 
     #[test]
@@ -329,7 +372,7 @@ mod tests {
         let result = mgr.watch_and_track("gone", &file, app.handle().clone());
 
         assert!(result.is_err());
-        assert_eq!(mgr.find_by_path(&file), None);
+        assert_eq!(mgr.find_by_doc(&local(&file)), None);
     }
 
     #[test]
@@ -342,7 +385,7 @@ mod tests {
         let result = mgr.watch_and_track("win-0", &missing, app.handle().clone());
 
         assert!(result.is_err());
-        assert_eq!(mgr.find_by_path(&missing), None);
+        assert_eq!(mgr.find_by_doc(&local(&missing)), None);
     }
 
     #[test]
@@ -350,11 +393,11 @@ mod tests {
         let mgr = WindowManager::default();
         let path = PathBuf::from("/docs/claimed.md");
         // Pre-claim with no live watcher, as open_window does.
-        mgr.register("win-0", Some(path.clone()));
+        mgr.register("win-0", Some(local(&path)));
 
-        mgr.release_unfulfilled_claim("win-0", &path);
+        mgr.release_unfulfilled_claim("win-0", &local(&path));
 
-        assert_eq!(mgr.find_by_path(&path), None);
+        assert_eq!(mgr.find_by_doc(&local(&path)), None);
     }
 
     #[test]
@@ -370,9 +413,9 @@ mod tests {
             .unwrap();
 
         // A failed reload of an already-loaded file must not drop the mapping.
-        mgr.release_unfulfilled_claim("win-0", &file);
+        mgr.release_unfulfilled_claim("win-0", &local(&file));
 
-        assert_eq!(mgr.find_by_path(&file), Some("win-0".to_string()));
+        assert_eq!(mgr.find_by_doc(&local(&file)), Some("win-0".to_string()));
     }
 
     #[test]
@@ -381,10 +424,10 @@ mod tests {
         let mgr = WindowManager::default();
         let path = PathBuf::from("/docs/new.md");
 
-        let label = mgr.open_window(app.handle(), Some(path.clone())).unwrap();
+        let label = mgr.open_window(app.handle(), Some(local(&path))).unwrap();
 
         assert!(app.get_webview_window(&label).is_some());
-        assert_eq!(mgr.find_by_path(&path), Some(label));
+        assert_eq!(mgr.find_by_doc(&local(&path)), Some(label));
     }
 
     #[test]
@@ -395,10 +438,10 @@ mod tests {
         build_window(app.handle(), "window-0").unwrap();
         let path = PathBuf::from("/docs/new.md");
 
-        assert!(mgr.open_window(app.handle(), Some(path.clone())).is_err());
+        assert!(mgr.open_window(app.handle(), Some(local(&path))).is_err());
 
         assert_eq!(mgr.window_count(), 0);
-        assert_eq!(mgr.find_by_path(&path), None);
+        assert_eq!(mgr.find_by_doc(&local(&path)), None);
     }
 
     #[test]
