@@ -20,8 +20,10 @@ pub struct FolderListing {
     /// What to call it: its last segment, the bucket at a bucket's root, or
     /// the location itself at the disk root.
     pub name: String,
-    /// The folder above; None at the disk root and at a bucket's root.
-    pub parent: Option<String>,
+    /// The folders above, nearest first, up to the disk root or the bucket's
+    /// root, where there are none. With these the page tells whether one
+    /// folder holds another without taking a location apart (#185).
+    pub ancestors: Vec<String>,
     pub folders: Vec<DirEntryInfo>,
     pub files: Vec<DirEntryInfo>,
     /// An S3 folder too large to read whole: the lists are incomplete.
@@ -87,7 +89,11 @@ fn list_canonical(dir: &Path) -> Result<FolderListing, String> {
         name: dir
             .file_name()
             .map_or_else(|| location.clone(), |n| n.to_string_lossy().into_owned()),
-        parent: dir.parent().map(|p| p.to_string_lossy().into_owned()),
+        ancestors: dir
+            .ancestors()
+            .skip(1)
+            .map(|above| above.to_string_lossy().into_owned())
+            .collect(),
         location,
         folders,
         files,
@@ -144,9 +150,9 @@ mod tests {
     }
 
     // The page matches entry paths against the open document's canonical
-    // path, and goes up through `parent` without path arithmetic of its own.
+    // path, and goes up through `ancestors` without path arithmetic of its own.
     #[test]
-    fn location_parent_and_paths_are_canonical() {
+    fn location_ancestors_and_paths_are_canonical() {
         let dir = tempfile::tempdir().unwrap();
         let canonical = dir.path().canonicalize().unwrap();
         let sub = canonical.join("sub");
@@ -157,20 +163,27 @@ mod tests {
         let listing = list_local(&roundabout.to_string_lossy()).unwrap();
         assert_eq!(listing.location, sub.to_string_lossy());
         assert_eq!(listing.name, "sub");
+        // Nearest first, each one the location its own listing has, and the
+        // last the disk root (#185).
+        let above: Vec<String> = canonical
+            .ancestors()
+            .map(|dir| dir.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(listing.ancestors, above);
         assert_eq!(
-            listing.parent.as_deref(),
-            Some(&*canonical.to_string_lossy())
+            list_local(&listing.ancestors[0]).unwrap().location,
+            listing.ancestors[0]
         );
         assert_eq!(listing.files[0].path, sub.join("a.md").to_string_lossy());
     }
 
     #[cfg(unix)]
     #[test]
-    fn the_disk_root_has_no_parent() {
+    fn the_disk_root_has_nothing_above() {
         let listing = list_local("/").unwrap();
         assert_eq!(listing.location, "/");
         assert_eq!(listing.name, "/");
-        assert_eq!(listing.parent, None);
+        assert!(listing.ancestors.is_empty());
     }
 
     // file_type() doesn't follow links: a linked folder could loop, and a

@@ -4,6 +4,34 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 
 ## Entries
 
+### ADR-011: Files is a tree under a sticky root (2026-12-18)
+
+**Context:**
+
+- Files listed one folder at a time (ADR-010). Every hop replaced the whole list, so moving up and down lost the place, and two folders were never in view together (#185)
+- Skriv has no workspace: a window holds one document, opened from Finder, a dialog or the command line. ADR-010 turned down a base folder as a ceiling
+- Typora shows the folder of a file opened on its own as its tree's root. Obsidian, VS Code and Zed root their tree at a vault or an opened folder
+- Listing is one folder per request, and an S3 folder costs up to ten requests (ADR-009)
+
+**Decision:**
+
+- Files is a tree (`ui/files/tree.ts`, `useFileTree`, `FileTree`): folders open in place, each one's sub-folders and then its markdown files beneath it. This replaces ADR-010's one folder at a time
+- The root is sticky. It starts at the open document's folder and stays while documents at or beneath it open, the tree opening the folders down to each. It moves when the user moves it up a folder, or when a document outside it opens: the root is then that document's folder
+- There is still no ceiling (ADR-010): the root moves up to the disk root, or to a bucket's root. It moves only once the folder above has listed, so the tree always has something to show: a folder above that can't be listed (an S3 policy that allows a prefix and not the bucket's root) leaves the tree where it is and says why
+- The folders left open are remembered when the root moves, so a folder the tree comes back to opens as it was
+- The tree's state is held in `App`, above the panel. Closing Files, and a floating Files closing on every open, lose none of it. It is not stored: a new window starts at its document's folder
+- A folder is listed when it comes into view and each time it is opened, by a press or by the tree moving to show the document. Folders list independently, and one that fails shows its error on its own row
+- No directory watcher, as before. The local folders in view are listed again when the window regains focus and when Files opens. S3 folders are not, since each costs requests: they wait for Refresh, or for being opened again
+- The document's folder is asked for only when the tree doesn't already hold a listing with the document in it. A file opened from the tree, and Files opening again, place the tree from what it has
+- `FolderListing` carries `ancestors`, the folders above nearest first, in place of `parent`. From one listing the page knows whether a document sits under the root and which folders lie between, without taking a location apart and without walking up a request at a time
+
+**Consequences:**
+
+- Opening a file outside the root moves the tree. A recent file from another project does this; what was open under the old root comes back if the tree returns there
+- An S3 folder in the tree can be stale until Refresh. ADR-010's refetch of the folder shown, on every focus, is gone for S3
+- A document deep under the root lists each folder down to it, all at once
+- Left out: an Open Folder workspace, storing the tree across restarts, hiding folders (`.git` and `node_modules` show like any folder), and creating, renaming or deleting from the tree. Keyboard navigation is #186; recent files move to Open Quickly in #187
+
 ### ADR-010: Files browses folders; the page may list any folder (2026-12-18)
 
 **Context:**
@@ -15,18 +43,17 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 
 **Decision:**
 
-- The panel shows one folder at a time (`FolderList`: Up, sub-folders, markdown files). It starts in the document's folder and returns there whenever the window's document changes; a folder click moves the list, never the document (`useFolderBrowser`)
+- The panel shows one folder at a time (`FolderList`: Up, sub-folders, markdown files). It starts in the document's folder and returns there whenever the window's document changes; a folder click moves the list, never the document. Amended 2026-12-18 (#185): the panel is a tree now (ADR-011); `FolderList` remains in Open from S3
 - No ceiling: Up leads to the disk root locally and to a bucket's root in S3. The bucket list and the profile stay in Open from S3
-- Two commands serve both stores, dispatching on the `s3://` prefix as ADR-009 does: `list_document_folder(path)` lists where a document sits, and `list_folder(location)` lists any folder. Each returns a `FolderListing` (`src-tauri/src/folder.rs`) that carries its own `location`, `name` and `parent`, so the page moves between folders without path arithmetic of its own
+- Two commands serve both stores, dispatching on the `s3://` prefix as ADR-009 does: `list_document_folder(path)` lists where a document sits, and `list_folder(location)` lists any folder. Each returns a `FolderListing` (`src-tauri/src/folder.rs`) that carries its own `location`, `name` and `ancestors` (`parent` until #185), so the page moves between folders without path arithmetic of its own
 - Every local sub-folder shows, dot-folders included (ADR-005); symlinks are left out
 
 **Consequences:**
 
 - Trust boundary: the page can now enumerate folder names and markdown file names anywhere the user can read. What it can read is unchanged: only `.md`/`.markdown` files open, and a listing never adds to the asset scope (only opening a document does, non-recursively)
 - A markdown file directly at the disk root now lists but still won't open (ADR-005's asset-scope rule)
-- No directory watcher: the folder shown is listed again when the window regains focus, which for an S3 folder is one listing's requests per focus (one per 1000 keys, up to ten)
-- The browse position lives in the panel, which unmounts when closed, so Files opens at the document's folder each time
-- Left out: a tree, an Open Folder workspace, and filtering which folders show (`.git` and `node_modules` appear like any folder)
+- No directory watcher: the folder shown is listed again when the window regains focus, which for an S3 folder is one listing's requests per focus (one per 1000 keys, up to ten). Amended 2026-12-18 (#185): only local folders are, since the tree shows several (ADR-011)
+- Left out: an Open Folder workspace, and filtering which folders show (`.git` and `node_modules` appear like any folder)
 
 ### ADR-009: Documents can live in S3, read-only first (2026-12-18)
 

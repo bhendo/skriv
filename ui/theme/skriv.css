@@ -726,18 +726,18 @@ body,
   margin-bottom: 16px;
 }
 
-/* A section's title, and beside the browsed folder's the way back to the
-   open file's folder (#183) */
+/* A section's title, and beside the tree's root what moves the tree: up a
+   folder, to the open file, and a fresh listing (#185) */
 .sidebar-section-head {
   display: flex;
   align-items: center;
-  /* The button's height, so the rows don't move when it appears */
+  /* A button's height, so the rows don't move when one appears */
   min-height: 22px;
   margin-bottom: 4px;
 }
 
 /* An .icon-btn, sized to the title's row */
-.sidebar-back {
+.sidebar-action {
   flex-shrink: 0;
   width: 22px;
   height: 22px;
@@ -783,9 +783,67 @@ body,
   background: var(--skriv-color-surface-low);
 }
 
-/* A folder row (and Up), in the Files panel and the Open from S3 list */
+/* A folder row (and Up), in the Open from S3 list */
 .sidebar-folder {
   color: var(--skriv-color-primary);
+}
+
+/* The Files tree (#185): rows indented a step for each folder they sit under */
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  --tree-step: 12px;
+}
+
+.tree-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: calc(4px + var(--tree-depth) * var(--tree-step));
+  user-select: none;
+}
+
+.tree-row:focus-visible {
+  outline: 2px solid var(--skriv-color-primary);
+  outline-offset: -2px;
+}
+
+/* A folder's chevron, turned down while it is open; a file has the same
+   width of nothing, so names line up */
+.tree-chevron {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  color: var(--skriv-color-on-surface-variant);
+  transition: transform 0.1s;
+}
+
+.tree-row[aria-expanded="true"] > .tree-chevron {
+  transform: rotate(90deg);
+}
+
+/* The row clips, but a flex row's text only ends in an ellipsis from here */
+.tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Something to say about a folder (loading, empty, cut short, or why it
+   couldn't be listed), under its names: past the chevron's column */
+.tree-note {
+  padding: 4px 8px 4px calc(18px + var(--tree-depth) * var(--tree-step));
+  color: var(--skriv-color-on-surface-variant);
+  font-style: italic;
+}
+
+.tree-note.error {
+  color: var(--skriv-color-error);
+  font-style: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .sidebar-item.active {

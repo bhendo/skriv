@@ -304,7 +304,9 @@ fn folder_listing(
     FolderListing {
         location: folder.location(),
         name: folder.name().to_owned(),
-        parent: folder.parent().map(|above| above.location()),
+        ancestors: std::iter::successors(folder.parent(), S3Folder::parent)
+            .map(|above| above.location())
+            .collect(),
         folders,
         files,
         truncated,
@@ -627,18 +629,19 @@ mod tests {
         assert!(listing.truncated);
     }
 
-    // The Files panel goes up through `parent`, and stops where it is None.
+    // The Files panel goes up through `ancestors`, nearest first, and stops
+    // at the bucket's root, which has none.
     #[test]
-    fn folder_listing_names_the_folder_and_the_one_above() {
+    fn folder_listing_names_the_folder_and_those_above() {
         let nested = folder_listing(&folder("a/b/"), vec![], vec![], false);
         assert_eq!(nested.location, "s3://bucket/a/b/");
         assert_eq!(nested.name, "b");
-        assert_eq!(nested.parent.as_deref(), Some("s3://bucket/a/"));
+        assert_eq!(nested.ancestors, ["s3://bucket/a/", "s3://bucket/"]);
 
         let root = folder_listing(&folder(""), vec![], vec![], false);
         assert_eq!(root.location, "s3://bucket/");
         assert_eq!(root.name, "bucket");
-        assert_eq!(root.parent, None);
+        assert!(root.ancestors.is_empty());
     }
 
     #[tokio::test]

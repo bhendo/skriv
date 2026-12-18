@@ -26,6 +26,28 @@ const S3: TauriMockConfig = {
   fileContents: { [PLAN]: "# Plan\n\nShip it.\n" },
 };
 
+// #185: a policy may allow listing a prefix and not the bucket's root. The
+// tree stays on what it can show.
+test("the Files tree stays put when the folder above can't be listed", async ({
+  page,
+  loadApp,
+}) => {
+  await loadApp({
+    ...S3,
+    openedFile: PLAN,
+    folders: { ...S3.folders, "s3://notes-bucket/": { error: "AccessDenied" } },
+  });
+  await openFiles(page);
+  const sidebar = page.locator(".sidebar");
+  await expect(sidebar.getByRole("treeitem", { name: "plan.md" })).toHaveClass(/active/);
+
+  await sidebar.getByRole("button", { name: "Show the folder above" }).click();
+
+  await expect(sidebar.getByRole("alert")).toHaveText("AccessDenied");
+  await expect(sidebar.getByRole("heading", { name: "team" })).toBeVisible();
+  await expect(sidebar.getByRole("treeitem", { name: "plan.md" })).toHaveClass(/active/);
+});
+
 test.describe("Open from S3", () => {
   test("browses to an object and opens it in this blank window", async ({ page, loadApp }) => {
     await loadApp(S3);
@@ -61,21 +83,26 @@ test.describe("Open from S3", () => {
       await openFiles(page);
       const sidebar = page.locator(".sidebar");
       await expect(sidebar.getByRole("heading", { name: "team" })).toBeVisible();
-      await expect(sidebar.getByRole("button", { name: "ideas.md" })).toBeVisible();
-      await expect(sidebar.getByRole("button", { name: "plan.md" })).toHaveClass(/active/);
+      await expect(sidebar.getByRole("treeitem", { name: "ideas.md" })).toBeVisible();
+      await expect(sidebar.getByRole("treeitem", { name: "plan.md" })).toHaveClass(/active/);
     });
 
     // #183: the bucket list and the profile stay in Open from S3.
-    test("browses up to the bucket's root in the Files panel, and no further", async ({ page }) => {
+    test("moves the Files tree up to the bucket's root, and no further", async ({ page }) => {
       await openFiles(page);
       const sidebar = page.locator(".sidebar");
+      const up = sidebar.getByRole("button", { name: "Show the folder above" });
 
-      await sidebar.getByRole("button", { name: "↑ Up" }).click();
+      await up.click();
       await expect(sidebar.getByRole("heading", { name: "notes-bucket" })).toBeVisible();
-      await expect(sidebar.getByRole("button", { name: "↑ Up" })).toHaveCount(0);
+      await expect(up).toHaveCount(0);
 
-      await sidebar.getByRole("button", { name: "team/" }).click();
-      await expect(sidebar.getByRole("button", { name: "plan.md" })).toHaveClass(/active/);
+      // The prefix it came from is a folder of the bucket, still open (#185)
+      await expect(sidebar.getByRole("treeitem", { name: "team" })).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      );
+      await expect(sidebar.getByRole("treeitem", { name: "plan.md" })).toHaveClass(/active/);
     });
 
     test("reloads when the object changes in S3", async ({ page }) => {

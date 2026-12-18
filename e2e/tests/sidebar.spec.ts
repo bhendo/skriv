@@ -37,8 +37,8 @@ test.describe("Sidebar", () => {
     await openFiles(page);
 
     const sidebar = page.locator(".sidebar");
-    await expect(sidebar.getByRole("button", { name: "alpha.md" })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: "current.md" })).toHaveClass(/active/);
+    await expect(sidebar.getByRole("treeitem", { name: "alpha.md" })).toBeVisible();
+    await expect(sidebar.getByRole("treeitem", { name: "current.md" })).toHaveClass(/active/);
   });
 
   test("blank window shows recents only", async ({ page, loadApp }) => {
@@ -51,7 +51,7 @@ test.describe("Sidebar", () => {
     const sidebar = page.locator(".sidebar");
     await expect(sidebar.getByRole("button", { name: "history.md" })).toBeVisible();
     // No file open — the folder section must not render
-    await expect(sidebar.getByRole("button", { name: "alpha.md" })).toHaveCount(0);
+    await expect(sidebar.getByRole("treeitem", { name: "alpha.md" })).toHaveCount(0);
   });
 
   test("clicking a file opens it in place", async ({ page, loadApp }) => {
@@ -68,7 +68,7 @@ test.describe("Sidebar", () => {
     const editor = page.locator(".live-preview-editor .cm-content");
     await expect(editor).toContainText("Current");
 
-    await page.locator(".sidebar").getByRole("button", { name: "alpha.md" }).click();
+    await page.locator(".sidebar").getByRole("treeitem", { name: "alpha.md" }).click();
 
     await expect(editor).toContainText("Alpha");
   });
@@ -91,7 +91,7 @@ test.describe("Sidebar", () => {
     await page.keyboard.type(" edited");
     await expect(editor).toContainText("edited");
 
-    await page.locator(".sidebar").getByRole("button", { name: "alpha.md" }).click();
+    await page.locator(".sidebar").getByRole("treeitem", { name: "alpha.md" }).click();
 
     // Cancel → still on the modified current document
     await expect(editor).toContainText("edited");
@@ -116,7 +116,7 @@ test.describe("Sidebar", () => {
     await page.keyboard.type(" edited");
     await expect(editor).toContainText("edited");
 
-    await page.locator(".sidebar").getByRole("button", { name: "alpha.md" }).click();
+    await page.locator(".sidebar").getByRole("treeitem", { name: "alpha.md" }).click();
 
     await expect(editor).toContainText("Alpha");
     await expect(editor).not.toContainText("edited");
@@ -193,54 +193,107 @@ test.describe("Sidebar", () => {
   });
 });
 
-// #183: Files browses folders from the open file's, one level at a time,
-// without changing the document until a file is clicked.
-test.describe("Browsing folders in Files", () => {
-  const BACK = "Show the open file’s folder";
+// #185: Files is a tree. Folders open in place under a root that starts at
+// the open file's folder and stays there while files beneath it open.
+test.describe("The Files tree", () => {
+  const UP = "Show the folder above";
+  const REVEAL = "Show the open file";
 
   test.beforeEach(async ({ page, loadApp }) => {
-    await loadApp({ openedFile: "/notes/current.md", fileContents: CONTENTS, folders: FOLDERS });
+    await loadApp({
+      openedFile: "/notes/current.md",
+      fileContents: CONTENTS,
+      folders: { ...FOLDERS, "/": { folders: [{ name: "notes", path: "/notes" }] } },
+    });
     await openFiles(page);
   });
 
-  test("goes into a sub-folder, opens a file there in place, and comes back up", async ({
-    page,
-  }) => {
+  test("opens a sub-folder in place, and a file there, under the same root", async ({ page }) => {
     const sidebar = page.locator(".sidebar");
     const editor = page.locator(".live-preview-editor .cm-content");
+    const drafts = sidebar.getByRole("treeitem", { name: "drafts" });
     await expect(sidebar.getByRole("heading", { name: "notes" })).toBeVisible();
+    await expect(drafts).toHaveAttribute("aria-expanded", "false");
 
-    await sidebar.getByRole("button", { name: "drafts/" }).click();
-    await expect(sidebar.getByRole("heading", { name: "drafts" })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: "alpha.md" })).toHaveCount(0);
-    // Browsing alone leaves the document, and offers the way back to it
+    await drafts.click();
+    await expect(drafts).toHaveAttribute("aria-expanded", "true");
+    // Its files show beneath it, indented, with the folder's own still around
+    const idea = sidebar.getByRole("treeitem", { name: "idea.md" });
+    await expect(idea).toHaveAttribute("aria-level", "2");
+    await expect(sidebar.getByRole("treeitem", { name: "alpha.md" })).toBeVisible();
+    // Opening a folder leaves the document alone
     await expect(editor).toContainText("Current");
-    await expect(sidebar.getByRole("button", { name: BACK })).toBeVisible();
 
-    await sidebar.getByRole("button", { name: "idea.md" }).click();
+    await idea.click();
     await expect(editor).toContainText("Idea");
-    // The list stays in the folder, which is now the open file's
-    await expect(sidebar.getByRole("button", { name: "idea.md" })).toHaveClass(/active/);
-    await expect(sidebar.getByRole("button", { name: BACK })).toHaveCount(0);
+    await expect(idea).toHaveClass(/active/);
+    await expect(sidebar.getByRole("heading", { name: "notes" })).toBeVisible();
+    await expect(sidebar.getByRole("treeitem", { name: "current.md" })).not.toHaveClass(/active/);
 
-    await sidebar.getByRole("button", { name: "↑ Up" }).click();
-    await expect(sidebar.getByRole("button", { name: "alpha.md" })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: "current.md" })).not.toHaveClass(/active/);
-
-    await sidebar.getByRole("button", { name: BACK }).click();
-    await expect(sidebar.getByRole("button", { name: "idea.md" })).toHaveClass(/active/);
+    await drafts.click();
+    await expect(idea).toHaveCount(0);
   });
 
-  test("starts at the open file's folder again each time Files opens", async ({ page }) => {
+  test("keeps its root and its open folders while Files is closed", async ({ page }) => {
     const sidebar = page.locator(".sidebar");
-    await sidebar.getByRole("button", { name: "drafts/" }).click();
-    await expect(sidebar.getByRole("button", { name: "idea.md" })).toBeVisible();
+    await sidebar.getByRole("button", { name: UP }).click();
+    await expect(sidebar.getByRole("heading", { name: "/" })).toBeVisible();
+    await sidebar.getByRole("treeitem", { name: "drafts" }).click();
+    await expect(sidebar.getByRole("treeitem", { name: "idea.md" })).toBeVisible();
 
     await page.keyboard.press(FILES_KEY);
     await expect(sidebar).toHaveCount(0);
     await page.keyboard.press(FILES_KEY);
 
-    await expect(sidebar.getByRole("button", { name: "current.md" })).toHaveClass(/active/);
+    await expect(sidebar.getByRole("heading", { name: "/" })).toBeVisible();
+    await expect(sidebar.getByRole("treeitem", { name: "idea.md" })).toBeVisible();
+    await expect(sidebar.getByRole("treeitem", { name: "current.md" })).toHaveClass(/active/);
+  });
+
+  test("moves the root up to the top, and shows the open file again", async ({ page }) => {
+    const sidebar = page.locator(".sidebar");
+    const current = sidebar.getByRole("treeitem", { name: "current.md" });
+
+    await sidebar.getByRole("button", { name: UP }).click();
+    // The old root is a folder of the new one, open as it was
+    const notes = sidebar.getByRole("treeitem", { name: "notes" });
+    await expect(notes).toHaveAttribute("aria-expanded", "true");
+    await expect(current).toHaveAttribute("aria-level", "2");
+    await expect(sidebar.getByRole("button", { name: UP })).toHaveCount(0);
+
+    await notes.click();
+    await expect(current).toHaveCount(0);
+
+    await sidebar.getByRole("button", { name: REVEAL }).click();
+    await expect(current).toHaveClass(/active/);
+  });
+});
+
+test.describe("A long folder in the Files tree", () => {
+  const MANY = Array.from({ length: 80 }, (_, n) => {
+    const name = `note-${String(n).padStart(2, "0")}.md`;
+    return { name, path: `/notes/${name}` };
+  });
+  const LAST = MANY[MANY.length - 1];
+  const FIRST = MANY[0];
+
+  test("scrolls to the open file's row, and to the next one opened", async ({ page, loadApp }) => {
+    await loadApp({
+      openedFile: LAST.path,
+      fileContents: { [LAST.path]: "# Last\n", [FIRST.path]: "# First\n" },
+      folders: { "/notes": { files: MANY } },
+      recentFiles: [FIRST.path],
+    });
+    await openFiles(page);
+    const sidebar = page.locator(".sidebar");
+
+    await expect(sidebar.getByRole("treeitem", { name: LAST.name })).toBeInViewport();
+    await expect(sidebar.getByRole("treeitem", { name: FIRST.name })).not.toBeInViewport();
+
+    // Recent sits under the tree; opening from it moves the tree to the file
+    await sidebar.getByRole("button", { name: FIRST.name }).click();
+    await expect(page.locator(".live-preview-editor .cm-content")).toContainText("First");
+    await expect(sidebar.getByRole("treeitem", { name: FIRST.name })).toBeInViewport();
   });
 });
 
@@ -271,15 +324,15 @@ test.describe("Files over the text", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("stays open while browsing folders (#183)", async ({ page, loadApp }) => {
+  test("stays open while folders open and close (#183)", async ({ page, loadApp }) => {
     await loadApp({ openedFile: "/notes/current.md", fileContents: CONTENTS, folders: FOLDERS });
 
     await page.keyboard.press(FILES_KEY);
-    await files(page).getByRole("button", { name: "drafts/" }).click();
-    await expect(files(page).getByRole("button", { name: "idea.md" })).toBeVisible();
+    await files(page).getByRole("treeitem", { name: "drafts" }).click();
+    await expect(files(page).getByRole("treeitem", { name: "idea.md" })).toBeVisible();
     await expect(files(page)).toHaveClass(/floating/);
 
-    await files(page).getByRole("button", { name: "idea.md" }).click();
+    await files(page).getByRole("treeitem", { name: "idea.md" }).click();
     await expect(page.locator(".live-preview-editor .cm-content")).toContainText("Idea");
     await expect(files(page)).toHaveCount(0);
   });
@@ -295,7 +348,7 @@ test.describe("Files over the text", () => {
     });
 
     await page.keyboard.press(FILES_KEY);
-    await files(page).getByRole("button", { name: "alpha.md" }).click();
+    await files(page).getByRole("treeitem", { name: "alpha.md" }).click();
 
     await expect(page.locator(".live-preview-editor .cm-content")).toContainText("Alpha");
     await expect(files(page)).toHaveCount(0);

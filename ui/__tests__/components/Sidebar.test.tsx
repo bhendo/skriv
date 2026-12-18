@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, act, fireEvent } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { answer, folderListing } from "../mocks/folder";
 import { invoke, listen, fireListeners, resetTauriMocks } from "../mocks/tauri";
@@ -8,14 +8,15 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
 import { Sidebar } from "../../components/Sidebar";
+import { useFileTree } from "../../hooks/useFileTree";
 import type { FolderListing } from "../../types/folder";
 
-const NOTES = folderListing("/notes", "/", {
+const NOTES = folderListing("/notes", {
   folders: ["drafts"],
   files: ["alpha.md", "current.md"],
 });
-const DRAFTS = folderListing("/notes/drafts", "/notes", { files: ["idea.md"] });
-const ROOT = folderListing("/", null, { folders: ["notes"] });
+const DRAFTS = folderListing("/notes/drafts", { files: ["idea.md"] });
+const ROOT = folderListing("/", { folders: ["notes"] });
 
 const FOLDERS: Record<string, FolderListing | Error> = {
   "/": ROOT,
@@ -25,7 +26,7 @@ const FOLDERS: Record<string, FolderListing | Error> = {
 
 /**
  * Answer the panel's commands. The open document sits in `docFolder`;
- * `folders` answers a hop by location.
+ * `folders` answers a folder's listing by location.
  */
 function mockCommands({
   docFolder = NOTES as FolderListing | Error,
@@ -40,32 +41,46 @@ function mockCommands({
   });
 }
 
-function renderSidebar(overrides: Partial<React.ComponentProps<typeof Sidebar>> = {}) {
-  return render(<Sidebar currentPath="/notes/current.md" onFileSelect={vi.fn()} {...overrides} />);
+type FilesProps = Omit<React.ComponentProps<typeof Sidebar>, "tree">;
+
+/** The panel with its tree, as App holds the two. */
+function Files(props: FilesProps) {
+  return <Sidebar {...props} tree={useFileTree(props.currentPath, true)} />;
 }
+
+function renderSidebar(overrides: Partial<FilesProps> = {}) {
+  return render(<Files currentPath="/notes/current.md" onFileSelect={vi.fn()} {...overrides} />);
+}
+
+/** A row of the tree, once it shows. */
+const row = (name: string) => screen.findByRole("treeitem", { name });
 
 describe("Sidebar", () => {
   beforeEach(resetTauriMocks);
 
-  it("lists folder files with the current file highlighted", async () => {
+  it("lists the folder's files with the open file marked", async () => {
     mockCommands();
     renderSidebar();
 
-    const current = await screen.findByRole("button", { name: "current.md" });
-    const sibling = await screen.findByRole("button", { name: "alpha.md" });
+    const current = await row("current.md");
+    const sibling = await row("alpha.md");
 
+    // The tree is named by its heading, the root folder
+    expect(screen.getByRole("tree", { name: "notes" })).not.toBeNull();
     expect(current.className).toContain("active");
+    expect(current.getAttribute("aria-current")).toBe("true");
     expect(sibling.className).not.toContain("active");
+    expect(sibling.hasAttribute("aria-current")).toBe(false);
   });
 
-  it("hides the folder section when no file is open", async () => {
+  it("hides the tree when no file is open", async () => {
     mockCommands({ recentFiles: ["/notes/old.md"] });
     renderSidebar({ currentPath: null });
 
     await screen.findByRole("button", { name: "old.md" });
 
     expect(invoke).not.toHaveBeenCalledWith("list_document_folder", expect.anything());
-    expect(screen.queryByText("alpha.md")).toBeNull();
+    expect(screen.queryByRole("tree")).toBeNull();
   });
 
   it("calls onFileSelect with the clicked file's path", async () => {
@@ -73,7 +88,7 @@ describe("Sidebar", () => {
     const onFileSelect = vi.fn();
     renderSidebar({ onFileSelect });
 
-    await userEvent.click(await screen.findByRole("button", { name: "alpha.md" }));
+    await userEvent.click(await row("alpha.md"));
 
     expect(onFileSelect).toHaveBeenCalledWith("/notes/alpha.md");
   });
@@ -84,8 +99,9 @@ describe("Sidebar", () => {
     renderSidebar({ onFileSelect });
 
     const recent = await screen.findByRole("button", { name: "history.md" });
-    // current.md appears once (folder section) — not repeated under Recent
-    expect(screen.getAllByRole("button", { name: "current.md" })).toHaveLength(1);
+    // current.md is in the tree, and not repeated under Recent
+    expect(await row("current.md")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "current.md" })).toBeNull();
 
     await userEvent.click(recent);
     expect(onFileSelect).toHaveBeenCalledWith("/elsewhere/history.md");
@@ -117,88 +133,142 @@ describe("Sidebar", () => {
     expect(await screen.findByText("No recent files")).not.toBeNull();
     // Named from the document's path until the folder lists
     expect(screen.getByRole("heading", { name: "notes" })).not.toBeNull();
+    expect(screen.queryByRole("treeitem")).toBeNull();
   });
 
-  describe("browsing folders (#183)", () => {
-    const BACK = "Show the open file’s folder";
+  describe("the tree of folders (#185)", () => {
+    const UP = "Show the folder above";
+    const REVEAL = "Show the open file";
 
-    it("goes into a sub-folder and back up, leaving the document alone", async () => {
+    it("opens a sub-folder in place and closes it, leaving the document alone", async () => {
       mockCommands();
       const onFileSelect = vi.fn();
       renderSidebar({ onFileSelect });
+      const drafts = await row("drafts");
+      expect(drafts.getAttribute("aria-expanded")).toBe("false");
+      expect(drafts.getAttribute("aria-level")).toBe("1");
 
-      await userEvent.click(await screen.findByRole("button", { name: "drafts/" }));
+      await userEvent.click(drafts);
 
       expect(invoke).toHaveBeenLastCalledWith("list_folder", { location: "/notes/drafts" });
-      expect(await screen.findByRole("button", { name: "idea.md" })).not.toBeNull();
-      expect(screen.getByRole("heading", { name: "drafts" }).title).toBe("/notes/drafts");
-      expect(screen.queryByRole("button", { name: "alpha.md" })).toBeNull();
+      expect((await row("idea.md")).getAttribute("aria-level")).toBe("2");
+      expect(drafts.getAttribute("aria-expanded")).toBe("true");
+      // The folder it sits in still shows around it, under the same root
+      expect(screen.getByRole("treeitem", { name: "alpha.md" })).not.toBeNull();
+      expect(screen.getByRole("heading", { name: "notes" }).title).toBe("/notes");
 
-      await userEvent.click(screen.getByRole("button", { name: "↑ Up" }));
+      await userEvent.click(drafts);
 
-      expect(await screen.findByRole("button", { name: "alpha.md" })).not.toBeNull();
+      expect(screen.queryByRole("treeitem", { name: "idea.md" })).toBeNull();
       expect(onFileSelect).not.toHaveBeenCalled();
     });
 
-    it("opens a file from the folder browsed to", async () => {
+    it("opens a file from a folder opened in the tree", async () => {
       mockCommands();
       const onFileSelect = vi.fn();
       renderSidebar({ onFileSelect });
-      await userEvent.click(await screen.findByRole("button", { name: "drafts/" }));
+      await userEvent.click(await row("drafts"));
 
-      await userEvent.click(await screen.findByRole("button", { name: "idea.md" }));
+      await userEvent.click(await row("idea.md"));
 
       expect(onFileSelect).toHaveBeenCalledWith("/notes/drafts/idea.md");
     });
 
-    it("has no Up where there is no folder above", async () => {
+    it("presses a row on Enter and on Space", async () => {
       mockCommands();
-      renderSidebar();
+      const onFileSelect = vi.fn();
+      renderSidebar({ onFileSelect });
 
-      await userEvent.click(await screen.findByRole("button", { name: "↑ Up" }));
+      (await row("drafts")).focus();
+      await userEvent.keyboard(" ");
+      (await row("idea.md")).focus();
+      await userEvent.keyboard("{Enter}");
 
-      expect(await screen.findByRole("button", { name: "notes/" })).not.toBeNull();
-      expect(screen.queryByRole("button", { name: "↑ Up" })).toBeNull();
+      expect(onFileSelect).toHaveBeenCalledWith("/notes/drafts/idea.md");
     });
 
-    it("offers the way back only away from the open file's folder", async () => {
+    it("moves the root up, as far as there is a folder above", async () => {
       mockCommands();
       renderSidebar();
-      await screen.findByRole("button", { name: "current.md" });
-      expect(screen.queryByRole("button", { name: BACK })).toBeNull();
+      await row("current.md");
 
-      await userEvent.click(screen.getByRole("button", { name: "drafts/" }));
-      await userEvent.click(await screen.findByRole("button", { name: BACK }));
+      await userEvent.click(screen.getByRole("button", { name: UP }));
 
-      expect(invoke).toHaveBeenLastCalledWith("list_folder", { location: "/notes" });
-      const current = await screen.findByRole("button", { name: "current.md" });
-      expect(current.className).toContain("active");
-      expect(screen.queryByRole("button", { name: BACK })).toBeNull();
+      // The old root is a folder of the new one, still open
+      expect((await row("notes")).getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("treeitem", { name: "current.md" }).className).toContain("active");
+      expect(screen.getByRole("heading", { name: "/" })).not.toBeNull();
+      expect(screen.queryByRole("button", { name: UP })).toBeNull();
     });
 
-    it("follows the document to its folder", async () => {
+    // An S3 policy may allow listing a prefix and not the bucket's root
+    it("keeps the tree and says why when the folder above can't be listed", async () => {
+      mockCommands({ folders: { ...FOLDERS, "/": new Error("AccessDenied") } });
+      renderSidebar();
+      await row("current.md");
+
+      await userEvent.click(screen.getByRole("button", { name: UP }));
+
+      expect((await screen.findByRole("alert")).textContent).toBe("AccessDenied");
+      expect(screen.getByRole("heading", { name: "notes" })).not.toBeNull();
+      expect(screen.getByRole("treeitem", { name: "current.md" })).not.toBeNull();
+      expect(screen.getByRole("button", { name: UP })).not.toBeNull();
+    });
+
+    it("shows the open file again after its folder was closed", async () => {
+      mockCommands();
+      renderSidebar();
+      await row("current.md");
+      await userEvent.click(screen.getByRole("button", { name: UP }));
+      await userEvent.click(await row("notes"));
+      expect(screen.queryByRole("treeitem", { name: "current.md" })).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: REVEAL }));
+
+      expect((await row("current.md")).className).toContain("active");
+      expect(screen.getByRole("heading", { name: "/" })).not.toBeNull();
+    });
+
+    it("stays put for a document beneath the root, opening the way to it", async () => {
       mockCommands();
       const { rerender } = renderSidebar();
-      await screen.findByRole("button", { name: "current.md" });
+      await row("current.md");
 
       mockCommands({ docFolder: DRAFTS });
-      rerender(<Sidebar currentPath="/notes/drafts/idea.md" onFileSelect={vi.fn()} />);
+      rerender(<Files currentPath="/notes/drafts/idea.md" onFileSelect={vi.fn()} />);
 
-      const opened = await screen.findByRole("button", { name: "idea.md" });
-      expect(opened.className).toContain("active");
-      expect(screen.queryByRole("button", { name: BACK })).toBeNull();
+      expect((await row("idea.md")).className).toContain("active");
+      expect(screen.getByRole("treeitem", { name: "drafts" }).getAttribute("aria-expanded")).toBe(
+        "true"
+      );
+      expect(screen.getByRole("heading", { name: "notes" })).not.toBeNull();
+      expect(screen.getByRole("treeitem", { name: "current.md" }).className).not.toContain(
+        "active"
+      );
     });
 
-    it("stays put and says why when a folder can't be listed", async () => {
+    it("lists the folders in view again on Refresh", async () => {
+      mockCommands();
+      renderSidebar();
+      await row("current.md");
+
+      mockCommands({ folders: { "/notes": { ...NOTES, files: [NOTES.files[1]] } } });
+      await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+      await waitFor(() => expect(screen.queryByRole("treeitem", { name: "alpha.md" })).toBeNull());
+      expect(screen.getByRole("treeitem", { name: "current.md" })).not.toBeNull();
+    });
+
+    it("says why a folder can't be listed, under it, and keeps the rest", async () => {
       mockCommands({ folders: { "/notes/drafts": new Error("Failed to read directory: denied") } });
       renderSidebar();
 
-      await userEvent.click(await screen.findByRole("button", { name: "drafts/" }));
+      await userEvent.click(await row("drafts"));
 
-      expect((await screen.findByRole("alert")).textContent).toBe(
-        "Failed to read directory: denied"
-      );
-      expect(screen.getByRole("button", { name: "alpha.md" })).not.toBeNull();
+      const why = await row("Failed to read directory: denied");
+      expect(why.className).toBe("tree-note error");
+      expect(why.getAttribute("aria-level")).toBe("2");
+      expect(screen.getByRole("treeitem", { name: "alpha.md" })).not.toBeNull();
       expect(screen.getByRole("heading", { name: "notes" })).not.toBeNull();
     });
 
@@ -209,7 +279,8 @@ describe("Sidebar", () => {
 
       expect((await screen.findByRole("alert")).textContent).toBe("AccessDenied");
       expect(screen.getByRole("heading", { name: "team" })).not.toBeNull();
-      expect(screen.queryByRole("button", { name: "↑ Up" })).toBeNull();
+      expect(screen.queryByRole("button", { name: UP })).toBeNull();
+      expect(screen.queryByRole("button", { name: REVEAL })).toBeNull();
     });
 
     it("says when a folder is empty, or its listing cut short", async () => {
@@ -222,8 +293,8 @@ describe("Sidebar", () => {
 
       expect(await screen.findByText("Showing only the first entries")).not.toBeNull();
 
-      await userEvent.click(screen.getByRole("button", { name: "drafts/" }));
-      expect(await screen.findByText("No folders or markdown files here")).not.toBeNull();
+      await userEvent.click(screen.getByRole("treeitem", { name: "drafts" }));
+      expect(await screen.findByText("No markdown files")).not.toBeNull();
     });
   });
 
@@ -235,10 +306,10 @@ describe("Sidebar", () => {
       expect(files.className).toBe("sidebar");
 
       rerender(
-        <Sidebar currentPath="/notes/current.md" onFileSelect={vi.fn()} onDismiss={vi.fn()} />
+        <Files currentPath="/notes/current.md" onFileSelect={vi.fn()} onDismiss={vi.fn()} />
       );
       expect(files.className).toBe("sidebar floating");
-      await screen.findByRole("button", { name: "alpha.md" });
+      await row("alpha.md");
     });
 
     /** Elements a test adds beside the panel, removed after it. */
@@ -258,14 +329,14 @@ describe("Sidebar", () => {
       mockCommands();
       const onDismiss = vi.fn();
       renderSidebar({ onDismiss });
-      await screen.findByRole("button", { name: "alpha.md" });
+      await row("alpha.md");
       return onDismiss;
     }
 
     it("closes on Escape, marking it handled, and on a press elsewhere", async () => {
       const onDismiss = await renderFloating();
 
-      fireEvent.pointerDown(screen.getByRole("button", { name: "alpha.md" }));
+      fireEvent.pointerDown(screen.getByRole("treeitem", { name: "alpha.md" }));
       expect(onDismiss).not.toHaveBeenCalled();
 
       expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
@@ -298,7 +369,7 @@ describe("Sidebar", () => {
     it("leaves Escape alone while docked", async () => {
       mockCommands();
       renderSidebar();
-      await screen.findByRole("button", { name: "alpha.md" });
+      await row("alpha.md");
 
       expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
     });

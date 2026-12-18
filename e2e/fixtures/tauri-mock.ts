@@ -65,13 +65,15 @@ export interface TauriMockConfig {
 }
 
 /**
- * One level of a folder. The mock adds the location, name and parent the
+ * One level of a folder. The mock adds the location, name and ancestors the
  * backend returns with it, derived from the location.
  */
 export interface MockFolder {
   folders?: Array<{ name: string; path: string }>;
   files?: Array<{ name: string; path: string }>;
   truncated?: boolean;
+  /** The folder can't be listed: listing it fails with this. */
+  error?: string;
 }
 
 const DEFAULT_CONFIG: Required<TauriMockConfig> = {
@@ -155,13 +157,22 @@ export async function injectTauriMock(page: Page, config: TauriMockConfig = {}):
       return location.slice(0, location.lastIndexOf("/")) || "/";
     }
 
+    /** The folders above, nearest first. */
+    function ancestorsOf(location: string): string[] {
+      const above: string[] = [];
+      for (let at = parentOf(location); at !== null; at = parentOf(at)) above.push(at);
+      return above;
+    }
+
     function listFolder(location: string) {
       const folder = cfg.folders[location] ?? {};
+      // A command fails with its message, not an Error
+      if (folder.error) throw folder.error;
       const segments = location.replace(/^s3:\/\//, "").split("/");
       return {
         location,
         name: segments.filter(Boolean).pop() ?? location,
-        parent: parentOf(location),
+        ancestors: ancestorsOf(location),
         folders: folder.folders ?? [],
         files: folder.files ?? [],
         truncated: folder.truncated ?? false,
