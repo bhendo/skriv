@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { withS3Scheme } from "../utils/path";
 import { Dialog } from "./Dialog";
+import { FolderList } from "./FolderList";
 import {
   S3_ROOT,
   isMarkdownLocation,
@@ -25,7 +26,7 @@ function StatusLine({ view }: { view: S3BrowserView }) {
       return <div className="sidebar-empty">Loading…</div>;
     case "error":
       return (
-        <div className="s3-error" role="alert">
+        <div className="sidebar-error" role="alert">
           {view.message}
         </div>
       );
@@ -35,13 +36,9 @@ function StatusLine({ view }: { view: S3BrowserView }) {
           This profile can’t list buckets. Type a location, like s3://bucket/notes/.
         </div>
       );
-    case "listed": {
-      const { folders, files, truncated } = view.listing;
-      if (folders.length === 0 && files.length === 0) {
-        return <div className="sidebar-empty">No folders or markdown files here</div>;
-      }
-      return truncated ? <div className="sidebar-empty">Showing only the first entries</div> : null;
-    }
+    // FolderList says when a listed folder is empty or cut short
+    case "listed":
+      return null;
   }
 }
 
@@ -103,31 +100,12 @@ export function S3OpenDialog({ onOpen, onClose }: S3OpenDialogProps) {
         <button type="submit">Go</button>
       </form>
       <div className="s3-list" aria-label="S3 folder">
-        {location !== S3_ROOT && (
-          <button className="sidebar-item s3-folder" onClick={() => go(parentS3Location(location))}>
-            ↑ Up
-          </button>
-        )}
-        {listing?.folders.map((folder) => (
-          <button
-            key={folder.path}
-            className="sidebar-item s3-folder"
-            title={folder.path}
-            onClick={() => go(folder.path)}
-          >
-            {folder.name}/
-          </button>
-        ))}
-        {listing?.files.map((file) => (
-          <button
-            key={file.path}
-            className="sidebar-item"
-            title={file.path}
-            onClick={() => onOpen(file.path)}
-          >
-            {file.name}
-          </button>
-        ))}
+        <FolderList
+          entries={listing}
+          onUp={location !== S3_ROOT ? () => go(parentS3Location(location)) : undefined}
+          onFolder={go}
+          onFile={onOpen}
+        />
         <StatusLine view={view} />
       </div>
     </Dialog>

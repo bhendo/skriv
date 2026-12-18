@@ -1,17 +1,38 @@
 import type { Page } from "@playwright/test";
-import { test, expect, FILES_KEY, MOD, openFiles, reloadApp, textBox } from "../fixtures";
+import {
+  test,
+  expect,
+  FILES_KEY,
+  MOD,
+  openFiles,
+  reloadApp,
+  textBox,
+  type TauriMockConfig,
+} from "../fixtures";
 
-const FOLDER_FILES = [
-  { name: "alpha.md", path: "/notes/alpha.md" },
-  { name: "current.md", path: "/notes/current.md" },
-];
+const FOLDERS: TauriMockConfig["folders"] = {
+  "/notes": {
+    folders: [{ name: "drafts", path: "/notes/drafts" }],
+    files: [
+      { name: "alpha.md", path: "/notes/alpha.md" },
+      { name: "current.md", path: "/notes/current.md" },
+    ],
+  },
+  "/notes/drafts": { files: [{ name: "idea.md", path: "/notes/drafts/idea.md" }] },
+};
+
+const CONTENTS = {
+  "/notes/current.md": "# Current\n",
+  "/notes/alpha.md": "# Alpha\n",
+  "/notes/drafts/idea.md": "# Idea\n",
+};
 
 test.describe("Sidebar", () => {
   test("lists folder files with the current file highlighted", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
     await openFiles(page);
 
@@ -23,7 +44,7 @@ test.describe("Sidebar", () => {
   test("blank window shows recents only", async ({ page, loadApp }) => {
     await loadApp({
       recentFiles: ["/elsewhere/history.md"],
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
     await openFiles(page);
 
@@ -40,7 +61,7 @@ test.describe("Sidebar", () => {
         "/notes/current.md": "# Current\n",
         "/notes/alpha.md": "# Alpha\n",
       },
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
     await openFiles(page);
 
@@ -59,7 +80,7 @@ test.describe("Sidebar", () => {
         "/notes/current.md": "# Current\n",
         "/notes/alpha.md": "# Alpha\n",
       },
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
       messageResponse: "Cancel",
     });
     await openFiles(page);
@@ -84,7 +105,7 @@ test.describe("Sidebar", () => {
         "/notes/current.md": "# Current\n",
         "/notes/alpha.md": "# Alpha\n",
       },
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
       messageResponse: "Don't Save",
     });
     await openFiles(page);
@@ -105,7 +126,7 @@ test.describe("Sidebar", () => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
 
     const sidebar = page.locator(".sidebar");
@@ -126,7 +147,7 @@ test.describe("Sidebar", () => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "hello\n",
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
 
     const sidebar = page.locator(".sidebar");
@@ -155,7 +176,7 @@ test.describe("Sidebar", () => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
 
     const sidebar = page.locator(".sidebar");
@@ -172,6 +193,57 @@ test.describe("Sidebar", () => {
   });
 });
 
+// #183: Files browses folders from the open file's, one level at a time,
+// without changing the document until a file is clicked.
+test.describe("Browsing folders in Files", () => {
+  const BACK = "Show the open file’s folder";
+
+  test.beforeEach(async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/current.md", fileContents: CONTENTS, folders: FOLDERS });
+    await openFiles(page);
+  });
+
+  test("goes into a sub-folder, opens a file there in place, and comes back up", async ({
+    page,
+  }) => {
+    const sidebar = page.locator(".sidebar");
+    const editor = page.locator(".live-preview-editor .cm-content");
+    await expect(sidebar.getByRole("heading", { name: "notes" })).toBeVisible();
+
+    await sidebar.getByRole("button", { name: "drafts/" }).click();
+    await expect(sidebar.getByRole("heading", { name: "drafts" })).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: "alpha.md" })).toHaveCount(0);
+    // Browsing alone leaves the document, and offers the way back to it
+    await expect(editor).toContainText("Current");
+    await expect(sidebar.getByRole("button", { name: BACK })).toBeVisible();
+
+    await sidebar.getByRole("button", { name: "idea.md" }).click();
+    await expect(editor).toContainText("Idea");
+    // The list stays in the folder, which is now the open file's
+    await expect(sidebar.getByRole("button", { name: "idea.md" })).toHaveClass(/active/);
+    await expect(sidebar.getByRole("button", { name: BACK })).toHaveCount(0);
+
+    await sidebar.getByRole("button", { name: "↑ Up" }).click();
+    await expect(sidebar.getByRole("button", { name: "alpha.md" })).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: "current.md" })).not.toHaveClass(/active/);
+
+    await sidebar.getByRole("button", { name: BACK }).click();
+    await expect(sidebar.getByRole("button", { name: "idea.md" })).toHaveClass(/active/);
+  });
+
+  test("starts at the open file's folder again each time Files opens", async ({ page }) => {
+    const sidebar = page.locator(".sidebar");
+    await sidebar.getByRole("button", { name: "drafts/" }).click();
+    await expect(sidebar.getByRole("button", { name: "idea.md" })).toBeVisible();
+
+    await page.keyboard.press(FILES_KEY);
+    await expect(sidebar).toHaveCount(0);
+    await page.keyboard.press(FILES_KEY);
+
+    await expect(sidebar.getByRole("button", { name: "current.md" })).toHaveClass(/active/);
+  });
+});
+
 // #164: where the window can't hold Files beside the full text column,
 // Files floats over the text for the moment instead of narrowing it.
 test.describe("Files over the text", () => {
@@ -184,7 +256,7 @@ test.describe("Files over the text", () => {
     await loadApp({
       openedFile: "/notes/current.md",
       fileContent: "# Current\n",
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
     const before = await textBox(page);
 
@@ -199,6 +271,19 @@ test.describe("Files over the text", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
   });
 
+  test("stays open while browsing folders (#183)", async ({ page, loadApp }) => {
+    await loadApp({ openedFile: "/notes/current.md", fileContents: CONTENTS, folders: FOLDERS });
+
+    await page.keyboard.press(FILES_KEY);
+    await files(page).getByRole("button", { name: "drafts/" }).click();
+    await expect(files(page).getByRole("button", { name: "idea.md" })).toBeVisible();
+    await expect(files(page)).toHaveClass(/floating/);
+
+    await files(page).getByRole("button", { name: "idea.md" }).click();
+    await expect(page.locator(".live-preview-editor .cm-content")).toContainText("Idea");
+    await expect(files(page)).toHaveCount(0);
+  });
+
   test("closes once a file is opened", async ({ page, loadApp }) => {
     await loadApp({
       openedFile: "/notes/current.md",
@@ -206,7 +291,7 @@ test.describe("Files over the text", () => {
         "/notes/current.md": "# Current\n",
         "/notes/alpha.md": "# Alpha\n",
       },
-      folderFiles: FOLDER_FILES,
+      folders: FOLDERS,
     });
 
     await page.keyboard.press(FILES_KEY);

@@ -4,6 +4,30 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 
 ## Entries
 
+### ADR-010: Files browses folders; the page may list any folder (2026-12-18)
+
+**Context:**
+
+- The Files panel listed only the markdown files beside the open document. Its folder came from the document, so a sub-folder or a sibling folder was a dialog away, and a dialog opens the file in a new window (#183)
+- `list_markdown_files` took only an open markdown file and listed beside it (ADR-005): the page could name a folder only through a markdown file it already knew
+- Open from S3 already listed any `s3://bucket/prefix/` and walked up to the bucket list (ADR-009)
+- A base folder as a ceiling was considered: the folder of the first file opened would bound the list. That leaves a sibling folder unreachable and needs a rule for a file opened from a sub-folder, which would otherwise move the ceiling down. It also limits nothing, since the page can open any `.md` by path and each open would move the base
+
+**Decision:**
+
+- The panel shows one folder at a time (`FolderList`: Up, sub-folders, markdown files). It starts in the document's folder and returns there whenever the window's document changes; a folder click moves the list, never the document (`useFolderBrowser`)
+- No ceiling: Up leads to the disk root locally and to a bucket's root in S3. The bucket list and the profile stay in Open from S3
+- Two commands serve both stores, dispatching on the `s3://` prefix as ADR-009 does: `list_document_folder(path)` lists where a document sits, and `list_folder(location)` lists any folder. Each returns a `FolderListing` (`src-tauri/src/folder.rs`) that carries its own `location`, `name` and `parent`, so the page moves between folders without path arithmetic of its own
+- Every local sub-folder shows, dot-folders included (ADR-005); symlinks are left out
+
+**Consequences:**
+
+- Trust boundary: the page can now enumerate folder names and markdown file names anywhere the user can read. What it can read is unchanged: only `.md`/`.markdown` files open, and a listing never adds to the asset scope (only opening a document does, non-recursively)
+- A markdown file directly at the disk root now lists but still won't open (ADR-005's asset-scope rule)
+- No directory watcher: the folder shown is listed again when the window regains focus, which for an S3 folder is one request per focus
+- The browse position lives in the panel, which unmounts when closed, so Files opens at the document's folder each time
+- Left out: a tree, an Open Folder workspace, and filtering which folders show (`.git` and `node_modules` appear like any folder)
+
 ### ADR-009: Documents can live in S3, read-only first (2026-12-18)
 
 **Context:**
@@ -18,7 +42,7 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 - S3 goes through the AWS SDK for Rust (`aws-config`, `aws-sdk-s3`, Apache-2.0) with the default credential chain, for a profile picked in the app and stored in `app_config_dir()/s3.json`. Requests go to each bucket's own region, found with HeadBucket
 - An S3 document is read-only: the editor refuses changes, saving does nothing, and Save As writes an editable local copy
 - Remote changes are found by polling the object's ETag every 30 s (`S3Poll`), which emits the `file-changed` event the file watcher sends
-- File › Open from S3… is an in-app browser (`S3OpenDialog`), since the system dialogs can't show S3. The Files panel lists an S3 document's prefix through the same `list_markdown_files` command
+- File › Open from S3… is an in-app browser (`S3OpenDialog`), since the system dialogs can't show S3. The Files panel lists an S3 document's prefix through the same command as a local folder. Amended 2026-12-18 (#183): that command is `list_document_folder`, and the panel browses prefixes up to the bucket's root (ADR-010)
 
 **Consequences:**
 
@@ -102,7 +126,7 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 **Decision:**
 
 - Delete `SENSITIVE_DIRS`, `is_inside_sensitive_dir`, and the `forbid_directory` defense-in-depth loop
-- Directory policy now lives only where it has a rationale: `authorize_scope_dir` (private to `scope.rs`) canonicalizes and refuses the filesystem root before asset-scope expansion, because allowing `/` even non-recursively would expose every root-level file to the webview. The sidebar listing (`list_markdown_files`) no longer routes through directory policy at all — it lists the already-canonical parent of the validated open file
+- Directory policy now lives only where it has a rationale: `authorize_scope_dir` (private to `scope.rs`) canonicalizes and refuses the filesystem root before asset-scope expansion, because allowing `/` even non-recursively would expose every root-level file to the webview. The sidebar listing (`list_markdown_files`) no longer routes through directory policy at all — it lists the already-canonical parent of the validated open file. Amended 2026-12-18 (#183): that listing is `list_document_folder` now, and `list_folder` lists any folder the page names (ADR-010); neither touches the asset scope
 - Keep the markdown extension allowlist and the empty-by-default, non-recursive, per-opened-file asset-protocol scope — those remain the actual security boundary
 
 **Consequences:**

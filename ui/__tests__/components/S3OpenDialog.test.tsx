@@ -1,23 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { deferred } from "../mocks/async";
+import { answer, folderListing } from "../mocks/folder";
 import { invoke, resetTauriMocks } from "../mocks/tauri";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { S3OpenDialog } from "../../components/S3OpenDialog";
-import type { S3Listing } from "../../hooks/useS3Browser";
+import type { FolderListing } from "../../types/folder";
 import { s3LocationPref } from "../../utils/prefs";
 
-const NOTES: S3Listing = {
-  folders: [{ name: "archive", path: "s3://bucket/notes/archive/" }],
-  files: [{ name: "today.md", path: "s3://bucket/notes/today.md" }],
-  truncated: false,
-};
+const NOTES = folderListing("s3://bucket/notes/", "s3://bucket/", {
+  folders: ["archive"],
+  files: ["today.md"],
+});
 
 interface Backend {
   buckets?: string[] | null;
-  folders?: Record<string, S3Listing | Error>;
+  folders?: Record<string, FolderListing | Error>;
   profiles?: string[];
 }
 
@@ -31,10 +32,9 @@ function mockBackend({ buckets = ["bucket"], folders = {}, profiles = [] }: Back
         return Promise.resolve(null);
       case "list_s3_buckets":
         return Promise.resolve(buckets);
-      case "list_s3_folder": {
-        const listing = folders[args?.location as string];
-        if (listing instanceof Error) return Promise.reject(listing.message);
-        return Promise.resolve(listing ?? { folders: [], files: [], truncated: false });
+      case "list_folder": {
+        const location = args?.location as string;
+        return answer(folders[location] ?? folderListing(location, null));
       }
     }
     return Promise.resolve(null);
@@ -60,7 +60,7 @@ describe("S3OpenDialog", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "bucket/" }));
 
-    expect(invoke).toHaveBeenCalledWith("list_s3_folder", { location: "s3://bucket/" });
+    expect(invoke).toHaveBeenCalledWith("list_folder", { location: "s3://bucket/" });
     expect(screen.getByLabelText("S3 location")).toHaveProperty("value", "s3://bucket/");
     expect(await screen.findByText("No folders or markdown files here")).toBeTruthy();
     expect(s3LocationPref.load()).toBe("s3://bucket/");
@@ -82,7 +82,7 @@ describe("S3OpenDialog", () => {
     renderDialog();
 
     await userEvent.click(await screen.findByRole("button", { name: "↑ Up" }));
-    expect(invoke).toHaveBeenLastCalledWith("list_s3_folder", { location: "s3://bucket/" });
+    expect(invoke).toHaveBeenLastCalledWith("list_folder", { location: "s3://bucket/" });
 
     await userEvent.click(await screen.findByRole("button", { name: "↑ Up" }));
     expect(invoke).toHaveBeenLastCalledWith("list_s3_buckets");
@@ -135,13 +135,13 @@ describe("S3OpenDialog", () => {
 
   it("drops a listing that a later navigation overtook", async () => {
     s3LocationPref.store("s3://bucket/slow/");
-    let finishSlow: (listing: S3Listing) => void = () => {};
+    const slow = deferred<FolderListing>();
     invoke.mockImplementation((cmd: unknown, args?: Record<string, unknown>) => {
       if (cmd === "list_aws_profiles") return Promise.resolve({ profiles: [], selected: null });
-      if (cmd === "list_s3_folder" && args?.location === "s3://bucket/slow/") {
-        return new Promise((resolve) => (finishSlow = resolve));
+      if (cmd === "list_folder" && args?.location === "s3://bucket/slow/") {
+        return slow.promise;
       }
-      if (cmd === "list_s3_folder") return Promise.resolve(NOTES);
+      if (cmd === "list_folder") return Promise.resolve(NOTES);
       return Promise.resolve(null);
     });
     renderDialog();
@@ -150,11 +150,7 @@ describe("S3OpenDialog", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "bucket/fast{Enter}");
     await screen.findByRole("button", { name: "today.md" });
-    finishSlow({
-      folders: [],
-      files: [{ name: "stale.md", path: "s3://bucket/slow/stale.md" }],
-      truncated: false,
-    });
+    slow.resolve(folderListing("s3://bucket/slow/", "s3://bucket/", { files: ["stale.md"] }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "today.md" })).toBeTruthy());
     expect(screen.queryByRole("button", { name: "stale.md" })).toBeNull();

@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { DirEntryInfo } from "../components/Sidebar";
+import type { FolderEntries, FolderListing } from "../types/folder";
 import { S3_SCHEME, withS3Scheme } from "../utils/path";
 import { s3LocationPref } from "../utils/prefs";
-
-/** One level of a bucket: its sub-folders and markdown files. */
-export interface S3Listing {
-  folders: DirEntryInfo[];
-  files: DirEntryInfo[];
-  /** The bucket had more than the backend reads; the lists are incomplete. */
-  truncated: boolean;
-}
 
 interface AwsProfiles {
   profiles: string[];
@@ -21,7 +13,8 @@ interface AwsProfiles {
 export type S3BrowserView =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "listed"; listing: S3Listing }
+  /** One level of a bucket, or at the root the buckets, as folders. */
+  | { status: "listed"; listing: FolderEntries }
   /** At the root, when the profile may not list buckets: type one instead. */
   | { status: "no-bucket-list" };
 
@@ -54,7 +47,7 @@ async function fetchView(location: string): Promise<S3BrowserView> {
     const folders = buckets.map((name) => ({ name, path: `${S3_SCHEME}${name}/` }));
     return { status: "listed", listing: { folders, files: [], truncated: false } };
   }
-  const listing = await invoke<S3Listing>("list_s3_folder", { location });
+  const listing = await invoke<FolderListing>("list_folder", { location });
   return { status: "listed", listing };
 }
 
