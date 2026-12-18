@@ -136,6 +136,22 @@ describe("useFolderBrowser (#183)", () => {
     expect(result.current.listing).toEqual(DRAFTS);
   });
 
+  // The way back must lead to the open document's folder, not the last one's.
+  it("still learns the new document's folder when a hop overtakes its listing", async () => {
+    const slow = deferred<FolderListing>();
+    mockBackend({ [DOC]: NOTES, "/other/else.md": slow.promise }, { "/notes/drafts": DRAFTS });
+    const { result, rerender } = await renderAnchored();
+
+    rerender({ doc: "/other/else.md" });
+    act(() => result.current.navigate("/notes/drafts"));
+    await waitFor(() => expect(result.current.listing).toEqual(DRAFTS));
+    expect(result.current.docFolder).toBe("/notes");
+
+    await act(async () => slow.resolve(OTHER));
+    expect(result.current.listing).toEqual(DRAFTS);
+    expect(result.current.docFolder).toBe("/other");
+  });
+
   describe("when the window regains focus", () => {
     const focus = () => act(() => void window.dispatchEvent(new Event("focus")));
     const listed = (cmd: string) => invoke.mock.calls.filter(([name]) => name === cmd);

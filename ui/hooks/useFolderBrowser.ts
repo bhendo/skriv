@@ -14,7 +14,7 @@ import type { FolderListing } from "../types/folder";
  * A hop that fails keeps the folder shown and reports the error. Failing to
  * list the document's own folder clears the list instead, so nothing of the
  * previous document's stays. The last listing stays up while a request runs,
- * and an answer that a later request overtook is dropped.
+ * and a listing that a later request overtook is dropped.
  */
 export function useFolderBrowser(currentPath: string | null): {
   /** The folder shown; null until listed, and when the document's can't be. */
@@ -28,7 +28,10 @@ export function useFolderBrowser(currentPath: string | null): {
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [docFolder, setDocFolder] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Every request counts here, and only the latest one's listing is shown;
+  // anchors count on their own, since the latest names the document's folder.
   const requestRef = useRef(0);
+  const anchorRef = useRef(0);
   const busyRef = useRef(false);
 
   /**
@@ -54,13 +57,23 @@ export function useFolderBrowser(currentPath: string | null): {
     []
   );
 
-  /** Show the document's folder, or nothing when it can't be listed. */
+  /**
+   * Show the document's folder, or nothing when it can't be listed. Which
+   * folder that is belongs to the document, not to the list: a hop made
+   * before the answer arrives overtakes the listing, and must not leave
+   * `docFolder` naming the previous document's folder. So the latest anchor
+   * records it, whatever the list shows by then.
+   */
   const anchor = useCallback(
-    (path: string) =>
-      load(invoke<FolderListing | null>("list_document_folder", { path }), (next) => {
-        setListing(next);
-        setDocFolder(next?.location ?? null);
-      }),
+    (path: string) => {
+      const anchoring = ++anchorRef.current;
+      const command = invoke<FolderListing | null>("list_document_folder", { path });
+      const record = (next: FolderListing | null) => {
+        if (anchoring === anchorRef.current) setDocFolder(next?.location ?? null);
+      };
+      command.then(record, () => record(null));
+      load(command, setListing);
+    },
     [load]
   );
   /** Show another folder, staying where it is when that one can't be listed. */

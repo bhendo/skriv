@@ -24,7 +24,7 @@ Newest first; number each one after the highest. When a later ADR replaces one, 
 
 - Trust boundary: the page can now enumerate folder names and markdown file names anywhere the user can read. What it can read is unchanged: only `.md`/`.markdown` files open, and a listing never adds to the asset scope (only opening a document does, non-recursively)
 - A markdown file directly at the disk root now lists but still won't open (ADR-005's asset-scope rule)
-- No directory watcher: the folder shown is listed again when the window regains focus, which for an S3 folder is one request per focus
+- No directory watcher: the folder shown is listed again when the window regains focus, which for an S3 folder is one listing's requests per focus (one per 1000 keys, up to ten)
 - The browse position lives in the panel, which unmounts when closed, so Files opens at the document's folder each time
 - Left out: a tree, an Open Folder workspace, and filtering which folders show (`.git` and `node_modules` appear like any folder)
 
