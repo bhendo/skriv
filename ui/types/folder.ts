@@ -19,6 +19,9 @@ export interface FolderListing extends FolderEntries {
   location: string;
   /** What to call it: its last segment, or the bucket at a bucket's root. */
   name: string;
-  /** The folder above; null at the disk root and at a bucket's root. */
-  parent: string | null;
+  /**
+   * The folders above, nearest first, up to the disk root or the bucket's
+   * root, where there are none (#185).
+   */
+  ancestors: string[];
 }

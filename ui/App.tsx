@@ -16,6 +16,7 @@ import { useAutoSave } from "./hooks/useAutoSave";
 import { useDocumentLifecycle } from "./hooks/useDocumentLifecycle";
 import { useFile } from "./hooks/useFile";
 import { useFilesPanel } from "./hooks/useFilesPanel";
+import { useFileTree } from "./hooks/useFileTree";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useLatestRef } from "./hooks/useLatestRef";
 import { useMenuEvents } from "./hooks/useMenuEvents";
@@ -71,6 +72,8 @@ function App() {
     toggle: toggleFiles,
     closeFloating: closeFloatingFiles,
   } = useFilesPanel();
+  // Held here, above the panel, which unmounts whenever Files closes (#185)
+  const fileTree = useFileTree(path, filesMode !== "closed");
   const [outlineOpen, handleToggleOutline] = usePrefToggle(outlineOpenPref);
   const [sourceMode, setSourceMode] = useState(false);
   // Document and cursor/scroll position carried atomically from the outgoing
@@ -319,6 +322,7 @@ function App() {
         {filesMode !== "closed" && (
           <Sidebar
             currentPath={path}
+            tree={fileTree}
             onFileSelect={filesMode === "floating" ? handleFloatingFileSelect : handleOpenInPlace}
             onDismiss={filesMode === "floating" ? closeFloatingFiles : undefined}
           />

@@ -7,16 +7,14 @@ interface FolderListProps {
   onUp?: () => void;
   onFolder: (location: string) => void;
   onFile: (path: string) => void;
-  /** The open document, highlighted when it is in this folder. */
-  activePath?: string | null;
 }
 
 /**
  * One level of a folder as rows (#183): Up, its sub-folders, then its
- * markdown files. The Files panel and the Open from S3 browser both move
- * from folder to folder through it.
+ * markdown files. The Open from S3 browser moves from folder to folder
+ * through it; the Files panel shows a tree instead (#185, `FileTree`).
  */
-export function FolderList({ entries, onUp, onFolder, onFile, activePath }: FolderListProps) {
+export function FolderList({ entries, onUp, onFolder, onFile }: FolderListProps) {
   const empty = entries !== null && entries.folders.length === 0 && entries.files.length === 0;
   return (
     <>
@@ -38,7 +36,7 @@ export function FolderList({ entries, onUp, onFolder, onFile, activePath }: Fold
       {entries?.files.map((file) => (
         <button
           key={file.path}
-          className={file.path === activePath ? "sidebar-item active" : "sidebar-item"}
+          className="sidebar-item"
           title={file.path}
           onClick={() => onFile(file.path)}
         >

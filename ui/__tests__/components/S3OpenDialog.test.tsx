@@ -11,7 +11,7 @@ import { S3OpenDialog } from "../../components/S3OpenDialog";
 import type { FolderListing } from "../../types/folder";
 import { s3LocationPref } from "../../utils/prefs";
 
-const NOTES = folderListing("s3://bucket/notes/", "s3://bucket/", {
+const NOTES = folderListing("s3://bucket/notes/", {
   folders: ["archive"],
   files: ["today.md"],
 });
@@ -34,7 +34,7 @@ function mockBackend({ buckets = ["bucket"], folders = {}, profiles = [] }: Back
         return Promise.resolve(buckets);
       case "list_folder": {
         const location = args?.location as string;
-        return answer(folders[location] ?? folderListing(location, null));
+        return answer(folders[location] ?? folderListing(location));
       }
     }
     return Promise.resolve(null);
@@ -150,7 +150,7 @@ describe("S3OpenDialog", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "bucket/fast{Enter}");
     await screen.findByRole("button", { name: "today.md" });
-    slow.resolve(folderListing("s3://bucket/slow/", "s3://bucket/", { files: ["stale.md"] }));
+    slow.resolve(folderListing("s3://bucket/slow/", { files: ["stale.md"] }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "today.md" })).toBeTruthy());
     expect(screen.queryByRole("button", { name: "stale.md" })).toBeNull();

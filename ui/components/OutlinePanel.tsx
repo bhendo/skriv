@@ -11,6 +11,7 @@ import {
 import type { TocHeading } from "../types/toc";
 import { outlineEntries, type OutlineEntry } from "../toc/outline";
 import { useDismiss } from "../hooks/useDismiss";
+import { revealInList } from "../utils/revealInList";
 
 /** How long the pointer rests on the ticks before the card opens. */
 export const PEEK_OPEN_MS = 250;
@@ -48,17 +49,6 @@ export function OutlinePanel({
       <OutlineList entries={entries} activeIndex={activeIndex} onHeadingSelect={onHeadingSelect} />
     </nav>
   );
-}
-
-/**
- * Scroll `list` the least that shows all of `item`. Not scrollIntoView, which
- * would also scroll the overflow-hidden ancestors the outline sits in.
- */
-function revealInList(list: HTMLElement, item: HTMLElement): void {
-  const listBox = list.getBoundingClientRect();
-  const itemBox = item.getBoundingClientRect();
-  if (itemBox.top < listBox.top) list.scrollTop -= listBox.top - itemBox.top;
-  else if (itemBox.bottom > listBox.bottom) list.scrollTop += itemBox.bottom - listBox.bottom;
 }
 
 /** Up and Down move between entries; Tab still leaves the list. */
